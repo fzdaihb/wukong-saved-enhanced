@@ -1,0 +1,246 @@
+﻿单档增强版 1.9　源码与验证记录
+2026-12-27
+增强版修改者  老戴  ·  fzdaihb@163.com
+
+原项目  https://github.com/ZJHCOFI/wukong-saved/tree/v1.2/WuKong_Saved_Backup_Recover
+原版恢复逻辑  https://github.com/ZJHCOFI/wukong-saved/blob/v1.2/WuKong_Saved_Backup_Recover/Saved_Recover.cs#L108-L125
+原文件 Saved_Recover.cs 的 Git blob 为 966e232edf96dc0c08c2fb67996b0c516915a483。
+原项目采用 BSD 3-Clause 许可，保留作者声明和许可全文，见 LICENSE.txt、Source/LICENSE 及程序“关于本工具”窗口。
+
+1.9 版调整
+
+• 在“还原前”分类增加复选框、全选、取消全选、勾选计数和批量删除。保留原先的单份还原、移除及永久删除操作。
+• 全选仅针对当前账号和当前搜索结果。排序保留勾选，修改搜索词或切换分类清空勾选。列表获得焦点时 Ctrl+A 全选、Esc 取消全选。
+• 批量操作仅使用勾选项。先核对副本归属、路径及内容，再显示明细和一次性确认。默认取消，确认后永久删除。执行前重新校验，跳过已变动或无法安全处理的记录，结束时报告结果。
+• 相关逻辑见 AutoDelete.cs、AutoDeleteView.cs、SlotStore.cs 及 Saved_Recover 相关文件。同步编译清单，增加 12 项回归测试。沿用 1.8 版存档和备份格式、窗口入口及原快捷键。
+
+以下为历史版本记录，以 1.9 版操作说明为准。
+
+1.8 版调整
+
+• 备份窗口。在 Ctrl+F11 的档位菜单末尾增加“全部档位”。多个档位时由用户明确选择，只有一个档位时沿用原来的自动选中方式。
+• 存储范围。新增 BatchBackup.cs，将当前账号的所有有效编号存档保存为一份手动备份，保留原编号和文件修改时间。共享文件、设置和其他账号不复制。
+• 完整性检查。逐档检查源文件，在 Work 中写入并独立回读，再核对游戏目录中的编号和内容。通过检查后才把整个目录移入 Manual。失败时清理本次创建的临时文件，不递归删除目录。
+• 兼容性。保留单档及自动副本的 SBR1 校验记录。新多档备份用 SBR2 记录账号、档位数量、文件名、大小和内容摘要。旧版 1.7 无法还原新建的 SBR2 备份。
+• 还原。多档手动备份既可只还原其中一档，也可按原编号全部还原。单档还原也会核对整份备份的校验记录。自动副本依然逐档生成。
+• 列表和管理。多档备份在列表中显示为一行，支持按备注搜索和排序。自动生成的“全部档位”前缀不参与名称比较。改名和移除保留全部档位。
+• 原快捷键、主界面、授权与署名、移除和永久删除规则不变。更新构建脚本与项目清单。
+
+1.7 版调整
+
+• 移除。原先只允许移除增强版手动备份。本版允许把旧版备份的整个文件夹移到 Removed\Legacy，保留所有账号、档位和附件。自动副本可移到 Removed\Auto。原有手动备份移除位置不变。
+• 删除。仅选中“还原前”的自动副本时显示“永久删除…”。用户明确确认后，校验路径、账号、编号、清单、摘要及目录内容，在工作目录中复验后逐项删除。未使用递归删除。永久删除不会进入回收站，不可撤销。
+• 全部档位。在“还原档位”末尾增加可选项，默认不选择。确认窗口分开列出当前账号将覆盖和补回的档位，只处理备份内同名的编号文件，不清空目标目录。
+• BatchRestore.cs 负责校验、暂存和逐档写入。操作前核对备份和实时进度，每个原有档位生成一份覆盖前副本。写入后再校验，出现异常时逆序尝试回退。发现并发写入或回退文件损坏时保留现场并提示人工核对。
+• 批量操作中的每个文件分别替换。异常处理不能保证断电、进程被终止或外部程序同步时全部回退。发生冲突时应保留工作目录和副本。
+• 保留原单档还原和备份、名称搜索、排序、改名、界面快捷键、标题界面提示、署名及许可。同步更新编译脚本、项目文件和测试。
+
+1.6 版调整
+
+• 原先新旧备份分列为“单档备份”和“原版备份”。本版统一纳入“手动备份”，保留“全部备份”和“还原前（可撤销覆盖）”。
+• 原先“来源 / 档位”一列只对增强版标出档位。本版改为“档位”，按当前账号的实际编号文件显示。多档备份列出编号，过长时显示总数。
+• 旧版备份从只读改为可以重命名和还原。重命名只在 SBR_SaveGamesBackup 内更改备份目录名称。保留时间戳，不添加档位前缀。
+• 多账号或多档位的备份共用名称。操作前检查路径长度和目录链接。重名时在同目录内寻找可用名称，不覆盖原有文件夹。
+• 改名后按新路径重新读取档位。新名称仍匹配当前搜索时，可保留已选备份及同名同内容的档位。若已不匹配则取消选择。
+• 移除功能仍只适用于增强版创建的手动备份。自动生成的还原前副本禁止改名、移除。保留还原流程、快捷键、搜索、排序、署名及许可。
+
+1.5 版调整
+
+• 在还原窗口的来源和排序下方增加“搜索名称”、清空按钮和匹配数量。原列表高度不变，窗口加高一行。
+• 输入名称中连续的几个字即可筛选。英文不区分大小写，忽略输入前后的空白，括号等标点按字面匹配。
+• BackupList.cs 将名称解析和排序与关键词筛选分开。输入时复用已排序的列表，不重新扫描备份目录。
+• Saved_Recover.cs 按完整路径保留可见的选中项及其档位。原选中项被筛掉时清除选择，避免误还原。
+• 搜索词仅在本次还原窗口中生效。配置文件和原存档格式保持不变。
+• 单档读写、覆盖前自动备份、快捷键、标题界面恢复提示、原作者和修改者信息、开源许可均沿用 1.4 版。
+
+1.4 版调整
+
+• 还原窗口从单列列表改为“备份名称”“备份时间”“来源 / 档位”三列，扩大窗口以容纳各列。保留原快捷键和主界面。
+• 点击名称或时间表头可双向排序，增加四种顺序的下拉菜单。首次打开按时间从新到旧，后续沿用上次设置。
+• 新增 BackupList.cs。名称按备注和数字排序，同名时最新备份在前。优先读取原版或增强版文件夹名中的时间戳，无法解析时标 * 并使用文件夹修改时间。
+• Saved_Recover.cs 用完整路径识别选中项。切换排序时保留选中的备份及档位，避免同名或多档时还原到其他进度。
+• Main.cs 在原 Options.xml 中保存 BackupOrder。旧配置缺少此项时按最新备份在前显示。原备份目录、校验和单档读写逻辑未变。
+• 更新“关于本工具”、构建文件和回归测试，保留修改者信息及原始许可。
+
+1.3 版署名调整
+
+主界面右下方和“关于本工具”中单列增强版修改者及联系邮箱。切换界面语言时保留姓名和邮箱。
+原作者署名、项目链接和 BSD 3-Clause 许可全文保持原样。未改动存档功能与快捷键。
+
+此前的提示调整
+
+还原弹窗和“关于本工具”均提示“请退回游戏标题界面，等自动保存结束后即可还原。”
+使用说明同步更新。
+
+增强版相对于原作者 v1.2 的主要修改
+
+• Main.cs 与原窗体设计文件保留原界面、语言切换和入口。主界面改为一次选择一个账号，配置独立保存。
+• 去掉 MouseKeyHook 依赖。Ctrl+F11 使用 RegisterHotKey。Ctrl+F12 在主窗口直接处理，并在后台通过 Windows 查询 F12 组合键的按下状态。仅响应快捷键，不保存键入内容。未注册 Windows 预留的 F12 键。
+• Saved_Backup.cs 从复制整个账号目录改为只复制选择的编号存档，允许选择一个或全部档位。新备份有独立目录、备注、日期和校验记录。
+• Saved_Recover.cs 移除原有清空文件和递归删除子目录的代码。读入老版目录时过滤账号、编号和文件类型，仅写入选定的同名编号存档。
+• SlotStore.cs 管理文件操作。还原前先校验来源和目标，备份已有进度，写入临时文件并回读比对，最后通过同卷 File.Replace 替换或 File.Move 补回。若覆盖瞬间出现其他写入，会保留被替换的内容并报告。没有删除后重建的降级路径。
+• 新旧手动备份都可重命名或移除。“还原前”副本可移除或永久删除。共享文件、设置和其他档位不参与单档还原。
+• Properties/Resources.cs 直接加载嵌入 EXE 的原项目资源，替代依赖外部文件的资源生成步骤。
+
+编译与复测
+
+使用者只需根目录的 WukongSingle.exe。Source 子目录提供完整增强版 C# 项目及测试，无需恢复 NuGet 包。
+若需自行编译，在有 .NET Framework 4.x C# 编译器的 Windows 命令提示符中进入 Source，
+运行 BuildAndTest.cmd。输出位于 bin\Release。也可使用安装了相应目标框架的 MSBuild 打开 csproj。
+测试程序使用临时目录，新建模拟账号和文件，结束后只清理自己创建的临时测试目录。
+打包的 EXE 是 Linux 上交叉编译的 AnyCPU WinForms 应用，构建设置为 C# 5、优化、警告视为错误。
+构建工具为 Mono C# compiler 6.13.0.0。编译参考程序集使用 mono/reference-assemblies 的 v4.0。
+工具来源仅用于构建、验证，运行时不需要安装 Mono。
+https://github.com/mono/reference-assemblies/tree/02349172cfa5732cdf2c6c5aa5d1dd2315213b70/v4.0
+https://github.com/wine-mono/monolite-binaries
+https://github.com/flibitijibibo/MonoKickstart/tree/02b1b80e61c1be2341133cb7e17806728dc55ddd/precompiled
+
+验证范围
+
+测试程序引用本次交付的 WukongSingle.exe，直接执行其单档与多档备份、还原、管理、搜索及排序代码。117 组测试均已通过。
+故障测试包含备份中断、档位增减、临时文件同名冲突、校验记录不符、覆盖后外部程序改写、待写入文件损坏、回退副本损坏及新增和覆盖混合时的后期失败。测试使用模拟存档数据。
+另用 10,000 个模拟备份名称进行 240 次内存筛选检查，覆盖连续输入、无匹配、清空、合并分类、底层来源过滤和四种排序。
+这项附加检查不计入 117 组回归测试，也不涉及 Windows 界面渲染。可在生成的 EXE 旁单独编译并运行 Tests/SearchScale.cs，引用 WukongSingle.exe、System 和 System.Core。
+另用 V1.8 程序创建 200 份模拟自动副本。V1.9 先删除其中 67 份不相邻的副本，再删除其余 133 份。核对两个账号的现有存档、同名手动备份及另一个账号的备份，文件内容均无变化。随后成功还原 V1.8 多档备份并验证新生成的两份覆盖前副本。
+另行逐字节核对了 18 份嵌入资源。以下列出程序集信息和测试日志。
+无 Windows 桌面或游戏安装环境，未验证 Windows 交互、仅更改英文大小写的 Windows 专用改名分支、真实游戏载入、全屏快捷键、云同步及 Windows 本机构建脚本。
+不同编译器生成的文件可能具有不同的 SHA-256 值。
+
+WukongSingle, Version=1.9.0.0, Culture=neutral, PublicKeyToken=null
+Runtime: v4.0.30319; MSIL; Entry: WuKong_Saved_Backup_Recover.Program
+System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a
+System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+System.Xml, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+System.Xml.Linq, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+Verified all 18 manifest resources
+
+PASS live slots only
+PASS manual backup -> restore -> undo
+PASS back up all numbered slots as one verified manual set for just this account
+PASS one-slot restore from a full manual backup leaves all other progress intact
+PASS restore all from a sparse manual set preserves new slots and backs up only overwrites
+PASS manual full backup supports title search, sorting, rename and whole-folder removal
+PASS two full backups with the same note retain distinct snapshots
+PASS zero or one live slot cannot produce a full backup but normal single backup still works
+PASS all-slots backup rejects omitted, duplicated or invalid entries
+PASS a zero-byte numbered file cannot silently turn a full backup into a partial backup
+PASS all-slots backup rejects ambiguous numbers with different digit padding
+PASS full backup refuses snapshots from other accounts and backup folders
+PASS full backup rejects an edited live snapshot even at the same length and timestamp
+PASS full backup detects slots added to or removed from the selection snapshot
+PASS injected failure after staging slot one leaves nothing published or staged
+PASS a game write to an already staged slot aborts publication without losing the game write
+PASS a new live slot during staging cancels the full snapshot
+PASS full-set integrity rejects modified payload with matching length and time
+PASS missing or additional numbered members invalidate a full manual set
+PASS missing or modified full-set manifest blocks reading and confirmed restores
+PASS manual full sets with unexpected attachments cannot be moved by management commands
+PASS interrupted group backup never removes a colliding second file or manifest
+PASS all-slots stage verifies the final stored bytes before publishing
+PASS a note starting with a slot prefix stays intact after a multi-slot backup is renamed
+PASS legacy multi-slot, multiple accounts
+PASS legacy trimmed to one slot
+PASS recover missing slot without overwriting another
+PASS reject foreign account, empty folder, wrong name and empty file
+PASS missing source after selection
+PASS changed backup after selection
+PASS changed live save after selection
+PASS damaged manual backup, same length and timestamp
+PASS manual rename and soft remove
+PASS legacy backups allow rename, automatic backups cannot be renamed
+PASS soft removal preserves a legacy folder including every account, slot and attachment
+PASS soft removing colliding legacy backups never overwrites a previous copy
+PASS soft removed automatic copies retain their payload and validation record
+PASS real deletion removes only the requested valid automatic copy
+PASS real deletion rejects manual and legacy backups
+PASS automatic deletion refuses unexpected top-level files and account attachments
+PASS automatic deletion rejects tampered payload and missing manifest
+PASS another account cannot remove or permanently delete unrelated copies
+PASS batch preview is read-only and freezes noncontiguous checks rather than row positions
+PASS select all auto copies leaves live data, removed copies and all manual formats intact
+PASS select all on filtered same-second auto copies uses full paths, never display names
+PASS empty, repeated, null and mixed-type selections cannot create a deletion plan
+PASS mixed-account auto backups are skipped outside the current account
+PASS deletion plans are bound to their issuing store and may be used only once
+PASS select-all snapshot excludes auto copies created while confirming
+PASS preview skips missing, damaged and unexpected files without modifying surviving copies
+PASS the batch result combines skipped preview rows and changes during confirmation
+PASS another valid auto copy at an approved path is rejected even with the same size and write time
+PASS a newly locked auto copy is kept and unrelated checks still complete
+PASS deleting all undo copies from a full restore preserves every restored slot and its source
+PASS restore all replaces only matching numbered slots and preserves one undo per overwrite
+PASS restore all fills a missing slot without fabricating its undo
+PASS restoring two missing slots creates no automatic backup
+PASS batch mode rejects every single-slot format
+PASS batch mode rejects an incomplete list and duplicated or mixed slot objects
+PASS batch mode detects a zero-byte numbered slot omitted by the normal scan
+PASS batch mode refuses edited source bytes with the original time and size
+PASS batch mode refuses a changed slot list after confirmation
+PASS batch mode aborts if a later target changed without changing size or time
+PASS batch confirmation detects disappearing and newly created targets
+PASS restore-all plan cannot be used for another account
+PASS restore all leaves live files intact when undo storage is blocked
+PASS all undo copies are ready before the first install, and a later write aborts safely
+PASS late failure rolls back multiple replacements and a newly added slot
+PASS concurrent edit to a completed slot is preserved instead of being overwritten by rollback
+PASS tampered rollback file is never copied into the live folder
+PASS a damaged pending file aborts before that slot is written
+PASS ambiguous slot numbers and a reused batch plan cannot perform a write
+PASS permanent deletion rechecks the exact slot from the confirmation dialog
+PASS renaming a shared multi-slot backup preserves all accounts, attachments and timestamp
+PASS renamed multi-slot backup still restores only the chosen slot and creates undo
+PASS legacy rename resolves duplicate directory names without replacing a backup
+PASS legacy rename keeps copy number and accepts a slot-like user label
+PASS one user category includes both backup formats but never undo copies
+PASS slot label uses only numbered save files from the current account
+PASS renamed legacy entries participate in merged search and all four sort orders
+PASS legacy rename rejects unrelated accounts and stale folder references
+PASS duplicate of a numbered legacy copy retains a single parseable suffix
+PASS long legacy titles and case-only renames keep the complete user text
+PASS reject unsafe legacy names and too-long descendant paths before any move
+PASS target changes after confirmation, same length and timestamp
+PASS target disappears or appears after confirmation
+PASS auto-backup creation fails
+PASS reject slot objects selected for a different account
+PASS Windows filename cleanup and deterministic rename collision
+PASS empty or exclusively locked target stays intact
+PASS unexpected extra files block manual backup management
+PASS lost manifest blocks a selected backup
+PASS embedded resources and the Windows executable entry point
+PASS binary 3 MiB, Unicode path, two backups and no temporary residue
+PASS reject malformed account paths and preserve live data
+PASS time order uses the original backup timestamp, including collision suffixes
+PASS missing and invalid timestamps fall back to folder modification time
+PASS natural numeric order for Chinese notes in both directions
+PASS sort by note across slots and sources, keeping user underscores
+PASS rename changes name order but preserves the backup timestamp
+PASS source filters stay isolated in all four orders
+PASS identically named folders keep their identities across sorting and filtering
+PASS restore exactly the selected slot after resorting a legacy multi-slot backup
+PASS empty and single-row lists have safe selection behavior
+PASS clicking each sort header toggles direction and ignores the origin column
+PASS sort preferences round-trip and missing or invalid values default to newest
+PASS same-second duplicates sort by their numeric copy suffix in both directions
+PASS search matches a continuous Chinese substring inside the displayed name
+PASS search trims query edges and ignores English case but preserves internal spaces
+PASS search treats regex punctuation and unmatched brackets literally
+PASS search excludes generated metadata but preserves a user-entered legacy prefix
+PASS search includes the visible duplicate suffix after removing the timestamp
+PASS empty query restores all rows in the same order after a search with no results
+PASS search combines source filtering with all four sort directions
+PASS equal matching names from separate sources stay selectable by full path
+PASS renaming refreshes search results without changing live saves
+PASS search then restore only the requested slot in a matching multi-slot backup
+117 passed, 0 failed
+
+补充检查
+PASS V1.8 created 200 undo records, two same-titled manual backups and another account's backups.
+PASS V1.9 removed 67 non-contiguous automatic backups then all 133 remaining; checked original bytes of both live accounts, manual backups and foreign backups.
+PASS V1.9 restored the V1.8 multi-slot group and verified both new automatic backups.
+PASS 240 ordered filter checks on 10000 simulated backup titles, with incremental input, no matches, clearing, merged manual category, original filters and four orders (in memory, no GUI).
+PASS exclusively locked target leaves current game data unchanged
+PASS after handle release, same process and same store restore only the selected slot and preserve undo
+PASS About text, modifier credit, contact address, original attribution and full license
