@@ -1,0 +1,68 @@
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{07344E58-F31D-4425-8FC1-BF0C3D65C643}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>WuKong_Saved_Backup_Recover</RootNamespace>
+    <AssemblyName>WukongSingle</AssemblyName>
+    <TargetFrameworkVersion>v4.0</TargetFrameworkVersion>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ApplicationIcon>logo.ico</ApplicationIcon>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <Optimize Condition=" '$(Configuration)' == 'Release' ">true</Optimize>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
+    <Compile Include="About_Software.Designer.cs"><DependentUpon>About_Software.cs</DependentUpon></Compile>
+    <Compile Include="About_Software.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="Main.Designer.cs"><DependentUpon>Main.cs</DependentUpon></Compile>
+    <Compile Include="Main.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="Program.cs"></Compile>
+    <Compile Include="SavedPath_Explanation.Designer.cs"><DependentUpon>SavedPath_Explanation.cs</DependentUpon></Compile>
+    <Compile Include="SavedPath_Explanation.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="Saved_Backup.Designer.cs"><DependentUpon>Saved_Backup.cs</DependentUpon></Compile>
+    <Compile Include="Saved_Backup.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="Saved_Recover.Designer.cs"><DependentUpon>Saved_Recover.cs</DependentUpon></Compile>
+    <Compile Include="Saved_Recover.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="Saved_RecoverRename.Designer.cs"><DependentUpon>Saved_RecoverRename.cs</DependentUpon></Compile>
+    <Compile Include="Saved_RecoverRename.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="BackupList.cs" />
+    <Compile Include="AutoDelete.cs" />
+    <Compile Include="AutoDeleteView.cs" />
+    <Compile Include="BatchBackup.cs" />
+    <Compile Include="BatchRestore.cs" />
+    <Compile Include="SlotStore.cs"></Compile>
+    <Compile Include="Properties\AssemblyInfo.cs"></Compile>
+    <Compile Include="Properties\Resources.cs"></Compile>
+    <EmbeddedResource Include="pic\logo_2.png"><LogicalName>SBR.logo_2.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\logo_2_light.png"><LogicalName>SBR.logo_2_light.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\minimized_btn.png"><LogicalName>SBR.minimized_btn.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\minimized_btn_light.png"><LogicalName>SBR.minimized_btn_light.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\quit_btn.png"><LogicalName>SBR.quit_btn.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\quit_btn_light.png"><LogicalName>SBR.quit_btn_light.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\switch_off.png"><LogicalName>SBR.switch_off.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\switch_on.png"><LogicalName>SBR.switch_on.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\wukong_bg.png"><LogicalName>SBR.wukong_bg.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\wukong_heishenhua.png"><LogicalName>SBR.wukong_heishenhua.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\wukong_monkey.png"><LogicalName>SBR.wukong_monkey.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\wukong_monkey_light.png"><LogicalName>SBR.wukong_monkey_light.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\wukong_title.png"><LogicalName>SBR.wukong_title.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\wukong_title_en.png"><LogicalName>SBR.wukong_title_en.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\wukong_title_light.png"><LogicalName>SBR.wukong_title_light.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="pic\wukong_title_light_en.png"><LogicalName>SBR.wukong_title_light_en.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="sound\open.wav"><LogicalName>SBR.open.wav</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="LICENSE"><LogicalName>SBR.LICENSE</LogicalName></EmbeddedResource>
+    <Content Include="logo.ico" />
+    <None Include="Tests\Regression.cs" />
+    <None Include="BuildAndTest.cmd" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
