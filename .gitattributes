@@ -1,0 +1,9 @@
+# Preserve the release source, resources and license byte for byte.
+Source/** -text
+LICENSE -text
+docs/*.txt -text
+*.md text eol=lf
+SHA256SUMS.txt text eol=lf
+*.png binary
+*.ico binary
+*.wav binary

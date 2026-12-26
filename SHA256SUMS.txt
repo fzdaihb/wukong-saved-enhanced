@@ -1,0 +1,2 @@
+ecb1d1334b2c706561afb00b2ab7647c5dff358875b6240bb7740b04b547a323  WukongSingle.exe
+08abeab4a8d2ded09fd92a96bf5a402b440c14c772cafd086a5706f44520a59a  WukongSingle-1.9.zip

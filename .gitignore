@@ -1,0 +1,18 @@
+# 编译与本地开发
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+*.pdb
+*.exe
+*.zip
+
+# 本地配置及存档
+Options.xml
+SBR.xml
+*.sav
+SaveGames/
+SaveGamesBackup/
+SBR_SingleSlot/
+SBR_SaveGamesBackup/
