@@ -1,0 +1,1620 @@
+﻿// Compile as a console program referencing the actual WukongSingle.exe and System.Core.
+// Uses an isolated, randomly named mock Saved tree. No installed game is required.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace WuKong_Saved_Backup_Recover
+{
+    internal static class Regression
+    {
+        const string A = "76561199999990001", B = "76561199999990002";
+        const string One = "ArchiveSaveFile.1.sav", Two = "ArchiveSaveFile.2.sav";
+        const string Three = "ArchiveSaveFile.3.sav";
+        static string root, live;
+        static SlotStore store;
+        static int passed, failed;
+
+        static string FileOf(BackupSet set) { return Path.Combine(set.Path, A, Two); }
+        static string Current(string name) { return Path.Combine(live, A, name); }
+        static SlotFile Second() { return store.Live().Single(f => f.Name == Two); }
+        static SlotFile Second(BackupSet set) { return store.Slots(set).Single(f => f.Name == Two); }
+        static string Legacy(string name, string user, string file)
+        {
+            return Path.Combine(root, "SBR_SaveGamesBackup", name, user, file);
+        }
+        static BackupSet Find(string name)
+        {
+            return store.Backups().Single(s => s.Kind == "Legacy" && s.Name == name);
+        }
+        static void Put(string path, string value)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path, System.Text.Encoding.UTF8.GetBytes(value));
+        }
+        static void Check(bool ok, string why)
+        {
+            if (!ok) throw new Exception(why);
+        }
+        static void Reject(Action action)
+        {
+            try { action(); }
+            catch (Exception e)
+            {
+                if (e is NullReferenceException || e is IndexOutOfRangeException) throw;
+                return;
+            }
+            throw new Exception("unsafe request was accepted");
+        }
+
+        // Check byte contents and relative paths, including empty subfolders and other accounts.
+        static string Snapshot(string omit) { return TreeSnapshot(live, omit); }
+        static string TreeSnapshot(string folder, string omit, params string[] others)
+        {
+            return String.Join("\n", Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories)
+                .Where(p => p != omit && !others.Contains(p)).OrderBy(p => p, StringComparer.Ordinal)
+                .Select(p => p.Substring(folder.Length) + (Directory.Exists(p) ? "/" :
+                    "=" + Convert.ToBase64String(File.ReadAllBytes(p)))).ToArray());
+        }
+        static void Unchanged(Action action)
+        {
+            string before = Snapshot(null);
+            action();
+            Check(before == Snapshot(null), "unexpected change in SaveGames");
+        }
+        static BackupSet RestoreSecond(BackupSet set, string expected, bool replacing)
+        {
+            string target = Current(Two), before = Snapshot(target);
+            string old = File.Exists(target) ? File.ReadAllText(target) : null;
+            BackupSet undo = store.Restore(set, Second(set));
+            Check(before == Snapshot(target), "an unrelated save, setting or directory changed");
+            Check(File.ReadAllText(target) == expected, "incorrect restored data");
+            if (replacing)
+            {
+                Check(undo != null && undo.Kind == "Auto", "missing undo backup");
+                Check(File.ReadAllText(FileOf(undo)) == old, "incorrect undo data");
+            }
+            else Check(undo == null, "unexpected undo when target was absent");
+            return undo;
+        }
+        static BackupSet Pair(string name)
+        {
+            Put(Legacy(name, A, One), "old one");
+            Put(Legacy(name, A, Two), "old two");
+            return Find(name);
+        }
+        static List<BackupSet> AutoCopies(int count)
+        {
+            var source = Pair("batch source");
+            var copies = new List<BackupSet>();
+            for (int i = 0; i < count; i++)
+            {
+                Put(Current(Two), "progress " + i);
+                copies.Add(RestoreSecond(source, "old two", true));
+            }
+            return copies;
+        }
+        static void CheckRestoredPair(string untouched)
+        {
+            Check(File.ReadAllText(Current(One)) == "old one" && File.ReadAllText(Current(Two)) == "old two",
+                "batch restore wrote the wrong slots");
+            Check(TreeSnapshot(live, Current(One), Current(Two)) == untouched,
+                "batch restore touched unrelated slots, accounts or settings");
+        }
+        static void NoPartialBackup()
+        {
+            Check(!store.Backups().Any(), "unexpected backup visible after failure");
+            foreach (string area in new[] { "Manual", "Work" })
+            {
+                string path = Path.Combine(store.Home, area);
+                Check(!Directory.Exists(path) || Directory.GetFileSystemEntries(path).Length == 0,
+                    "incomplete backup left in " + area);
+            }
+        }
+        static void Setup()
+        {
+            live = Path.Combine(root, "SaveGames");
+            Put(Current(One), "first");
+            Put(Current(Two), "second-new");
+            Put(Current(Three), "third");
+            Put(Current("ShareArchiveSaveFile.sav"), "shared");
+            Put(Current("UserSettingSaveGame.sav"), "settings");
+            Put(Current("steam_autocloud.vdf"), "cloud");
+            Put(Current("ArchiveSaveFile.2.sav.bak"), "other");
+            Put(Current("ArchiveSaveFile.foo.sav"), "other");
+            Put(Current(Path.Combine("nested", Two)), "nested");
+            Directory.CreateDirectory(Current("empty"));
+            Put(Path.Combine(live, B, Two), "other account");
+            store = new SlotStore(root, A);
+        }
+        static void Run(string title, Action test)
+        {
+            root = Path.Combine(Path.GetTempPath(), "SBR-Test-" + Guid.NewGuid().ToString("N"), "Saved");
+            try
+            {
+                Setup();
+                test();
+                Console.WriteLine("PASS " + title);
+                passed++;
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine("FAIL " + title + ": " + e);
+                failed++;
+            }
+            finally
+            {
+                string fixture = Path.GetDirectoryName(root);
+                if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+            }
+        }
+
+        static int Main()
+        {
+            Run("live slots only", delegate {
+                Check(store.Live().Select(f => f.Name).OrderBy(x => x).SequenceEqual(
+                    new[] { One, Two, Three }), "incorrect slot filter");
+            });
+            Run("manual backup -> restore -> undo", delegate {
+                BackupSet manual = null;
+                Unchanged(delegate { manual = store.Backup(Second(), "BOSS 战前"); });
+                Check(manual.Kind == "Manual" && File.ReadAllText(FileOf(manual)) == "second-new", "backup mismatch");
+                Check(Directory.GetFiles(manual.Path, "*.sav", SearchOption.AllDirectories).Length == 1,
+                    "manual backup copied other saves");
+                Put(Current(Two), "later");
+                store = new SlotStore(root, A);
+                manual = store.Backups().Single(s => s.Kind == "Manual");
+                BackupSet undo = RestoreSecond(manual, "second-new", true);
+                store = new SlotStore(root, A);
+                undo = store.Backups().Single(s => s.Kind == "Auto");
+                RestoreSecond(undo, "later", true);
+                Check(File.ReadAllText(FileOf(manual)) == "second-new", "manual backup was modified");
+            });
+            Run("back up all numbered slots as one verified manual set for just this account", delegate {
+                File.WriteAllBytes(Current(Three), new byte[] { 0, 128, 255, 1, 0 });
+                Unchanged(delegate {
+                    var copy = store.BackupAll(store.Live(), "黄风岭_战前");
+                    Check(copy.Kind == "Manual" && copy.Name.StartsWith("全部档位_黄风岭_战前_", StringComparison.Ordinal) &&
+                        BackupList.Title(copy) == "黄风岭_战前" && copy.SlotLabel == "第1、2、3档",
+                        "wrong title, kind or slot summary");
+                    Check(Path.GetDirectoryName(copy.Path) == Path.Combine(store.Home, "Manual") &&
+                        store.Backups().Single().Path == copy.Path, "expected one published backup");
+                    string owner = Path.Combine(copy.Path, A), manifest = Path.Combine(copy.Path, "slot.txt");
+                    Check(Directory.GetFileSystemEntries(copy.Path).Length == 2 && Directory.Exists(owner) &&
+                        File.Exists(manifest) && new FileInfo(manifest).Length > 0, "wrong account or manifest layout");
+                    Check(Directory.GetFileSystemEntries(owner).Length == 3, "shared, nested or non-slot data copied");
+                    foreach (string name in new[] { One, Two, Three })
+                        Check(File.ReadAllBytes(Current(name)).SequenceEqual(File.ReadAllBytes(Path.Combine(owner, name))),
+                            "wrong data for " + name);
+                    Check(store.Slots(copy).Select(f => f.Name).SequenceEqual(new[] { One, Two, Three }),
+                        "missing or unordered members");
+                    Check(!new SlotStore(root, B).Backups().Any(), "backup leaked to a foreign account");
+                });
+            });
+            Run("one-slot restore from a full manual backup leaves all other progress intact", delegate {
+                var copy = store.BackupAll(store.Live(), "小西天");
+                string original = TreeSnapshot(copy.Path, null);
+                Put(Current(One), "first later");
+                Put(Current(Two), "second later");
+                Put(Current(Three), "third later");
+                store = new SlotStore(root, A);
+                var reopened = store.Backups().Single();
+                RestoreSecond(reopened, "second-new", true);
+                Check(TreeSnapshot(reopened.Path, null) == original, "restore rewrote the multi-slot source");
+            });
+            Run("restore all from a sparse manual set preserves new slots and backs up only overwrites", delegate {
+                const string ten = "ArchiveSaveFile.10.sav";
+                File.Delete(Current(Two));
+                Put(Current(ten), "ten");
+                var copy = store.BackupAll(store.Live(), "第十档");
+                Check(store.Slots(copy).Select(s => s.Name).SequenceEqual(new[] { One, Three, ten }),
+                    "sparse slots were renumbered");
+                string source = TreeSnapshot(copy.Path, null);
+                Put(Current(Two), "unrelated new slot");
+                Put(Current(One), "updated first");
+                Put(Current(ten), "updated tenth");
+                File.Delete(Current(Three));
+                string unrelated = TreeSnapshot(live, Current(One), Current(Three), Current(ten));
+                var plan = store.PrepareAll(copy, store.Slots(copy));
+                Check(plan.Count == 3, "restore plan missed a slot");
+                var undo = store.RestoreAll(plan);
+                Check(File.ReadAllText(Current(One)) == "first" && File.ReadAllText(Current(Three)) == "third" &&
+                    File.ReadAllText(Current(ten)) == "ten" &&
+                    TreeSnapshot(live, Current(One), Current(Three), Current(ten)) == unrelated, "bad batch restore");
+                Check(undo.Count == 2 && undo.All(b => b.Kind == "Auto") && TreeSnapshot(copy.Path, null) == source,
+                    "wrong undo count, kind or changed source");
+                var prior = undo.ToDictionary(b => store.Slots(b).Single().Name,
+                    b => File.ReadAllText(Path.Combine(b.Path, A, store.Slots(b).Single().Name)));
+                Check(prior[One] == "updated first" && prior[ten] == "updated tenth", "undo did not match targets");
+            });
+            Run("manual full backup supports title search, sorting, rename and whole-folder removal", delegate {
+                Unchanged(delegate {
+                    var copy = store.BackupAll(store.Live(), "第12回_旧名称");
+                    var single = store.Backup(Second(), "第10回_战前");
+                    string original = TreeSnapshot(copy.Path, null);
+                    var renamed = store.Rename(copy, "第2回_战前");
+                    Check(!Directory.Exists(copy.Path) && renamed.Name.StartsWith("全部档位_第2回_战前_", StringComparison.Ordinal) &&
+                        BackupList.Title(renamed) == "第2回_战前" && BackupList.Time(renamed) == BackupList.Time(copy) &&
+                        TreeSnapshot(renamed.Path, null) == original, "rename changed the payload or timestamp");
+                    var catalog = store.Backups();
+                    var sorted = BackupList.Arrange(catalog, "User", BackupOrder.NameAscending, "战前");
+                    Check(sorted.Count == 2 && sorted[0].Path == renamed.Path && sorted[1].Path == single.Path &&
+                        BackupList.Arrange(catalog, "", BackupOrder.Newest, "全部档位").Count == 0 &&
+                        BackupList.Arrange(catalog, "", BackupOrder.Newest, "旧名称").Count == 0,
+                        "generated prefix indexed, stale title, or wrong sort order");
+                    Reject(delegate { store.DeleteAuto(renamed); });
+                    string moved = store.Remove(renamed);
+                    Check(moved == Path.Combine(store.Home, "Removed", renamed.Name) &&
+                        TreeSnapshot(moved, null) == original && !Directory.Exists(renamed.Path) &&
+                        store.Backups().Single().Path == single.Path, "soft removal lost data or changed another backup");
+                });
+            });
+            Run("two full backups with the same note retain distinct snapshots", delegate {
+                var first = store.BackupAll(store.Live(), "同名备份");
+                Put(Current(Two), "after");
+                var next = store.BackupAll(store.Live(), "同名备份");
+                Check(first.Path != next.Path && store.Backups().Count == 2 && BackupList.Title(first) == "同名备份" &&
+                    BackupList.Title(next) == "同名备份" && File.ReadAllText(FileOf(first)) == "second-new" &&
+                    File.ReadAllText(FileOf(next)) == "after", "same note overwrote a prior snapshot");
+            });
+            Run("zero or one live slot cannot produce a full backup but normal single backup still works", delegate {
+                File.Delete(Current(One));
+                File.Delete(Current(Three));
+                Unchanged(delegate { Reject(delegate { store.BackupAll(store.Live(), "only one"); }); });
+                NoPartialBackup();
+                File.Delete(Current(Two));
+                Unchanged(delegate { Reject(delegate { store.BackupAll(store.Live(), "none"); }); });
+                NoPartialBackup();
+                Put(Current(Two), "single");
+                var single = store.Backup(Second(), "only");
+                Check(single.Name.StartsWith("第2档_", StringComparison.Ordinal) &&
+                    store.Slots(single).Single().Name == Two && File.ReadAllText(FileOf(single)) == "single",
+                    "existing one-slot behavior changed");
+            });
+            Run("all-slots backup rejects omitted, duplicated or invalid entries", delegate {
+                var slots = store.Live();
+                Unchanged(delegate {
+                    Reject(delegate { store.BackupAll(slots.Take(2).ToList(), "omitted"); });
+                    Reject(delegate { store.BackupAll(new List<SlotFile> { slots[0], slots[1], slots[1] }, "duplicate"); });
+                    Reject(delegate { store.BackupAll(new List<SlotFile> { slots[0], slots[1], null }, "null"); });
+                });
+                NoPartialBackup();
+            });
+            Run("a zero-byte numbered file cannot silently turn a full backup into a partial backup", delegate {
+                Put(Current(Three), "");
+                Unchanged(delegate { Reject(delegate { store.BackupAll(store.Live(), "zero"); }); });
+                NoPartialBackup();
+            });
+            Run("all-slots backup rejects ambiguous numbers with different digit padding", delegate {
+                Put(Current("ArchiveSaveFile.02.sav"), "ambiguous");
+                Unchanged(delegate { Reject(delegate { store.BackupAll(store.Live(), "ambiguous"); }); });
+                NoPartialBackup();
+            });
+            Run("full backup refuses snapshots from other accounts and backup folders", delegate {
+                var other = new SlotStore(root, B);
+                var slots = store.Live();
+                slots[1] = other.Live().Single();
+                Unchanged(delegate { Reject(delegate { store.BackupAll(slots, "foreign"); }); });
+                NoPartialBackup();
+                var prior = store.BackupAll(store.Live(), "legitimate");
+                string original = TreeSnapshot(prior.Path, null);
+                Unchanged(delegate { Reject(delegate { store.BackupAll(store.Slots(prior), "wrong source"); }); });
+                Check(store.Backups().Single().Path == prior.Path && TreeSnapshot(prior.Path, null) == original,
+                    "bad snapshot changed published backups");
+            });
+            Run("full backup rejects an edited live snapshot even at the same length and timestamp", delegate {
+                var slots = store.Live();
+                DateTime stamp = File.GetLastWriteTimeUtc(Current(Two));
+                Put(Current(Two), "second-alt");
+                File.SetLastWriteTimeUtc(Current(Two), stamp);
+                Unchanged(delegate { Reject(delegate { store.BackupAll(slots, "stale"); }); });
+                NoPartialBackup();
+            });
+            Run("full backup detects slots added to or removed from the selection snapshot", delegate {
+                var selected = store.Live();
+                string extra = Current("ArchiveSaveFile.9.sav");
+                Put(extra, "added");
+                Unchanged(delegate { Reject(delegate { store.BackupAll(selected, "appeared"); }); });
+                selected = store.Live();
+                File.Delete(extra);
+                Unchanged(delegate { Reject(delegate { store.BackupAll(selected, "disappeared"); }); });
+                NoPartialBackup();
+            });
+            Run("injected failure after staging slot one leaves nothing published or staged", delegate {
+                bool reached = false, visible = false;
+                Unchanged(delegate {
+                    Reject(delegate { store.BackupAll(store.Live(), "interrupted", delegate(int count) {
+                        if (count != 1) return;
+                        reached = true;
+                        visible = store.Backups().Any();
+                        throw new IOException("simulated write failure");
+                    }); });
+                });
+                Check(reached && !visible, "injection missed or partial backup visible during staging");
+                NoPartialBackup();
+            });
+            Run("a game write to an already staged slot aborts publication without losing the game write", delegate {
+                string untouched = Snapshot(Current(One));
+                DateTime stamp = File.GetLastWriteTimeUtc(Current(One));
+                bool injected = false;
+                Reject(delegate { store.BackupAll(store.Live(), "racing", delegate(int count) {
+                    if (count != 1) return;
+                    Put(Current(One), "later");
+                    File.SetLastWriteTimeUtc(Current(One), stamp);
+                    injected = true;
+                }); });
+                Check(injected && File.ReadAllText(Current(One)) == "later" && Snapshot(Current(One)) == untouched,
+                    "a game update was overwritten or unrelated files changed");
+                NoPartialBackup();
+            });
+            Run("a new live slot during staging cancels the full snapshot", delegate {
+                string extra = Current("ArchiveSaveFile.4.sav");
+                string untouched = Snapshot(null);
+                Reject(delegate { store.BackupAll(store.Live(), "changed list", delegate(int count) {
+                    if (count == 1) Put(extra, "new");
+                }); });
+                Check(File.ReadAllText(extra) == "new" && Snapshot(extra) == untouched, "concurrent addition lost");
+                NoPartialBackup();
+            });
+            Run("full-set integrity rejects modified payload with matching length and time", delegate {
+                var set = store.BackupAll(store.Live(), "verified");
+                var slots = store.Slots(set);
+                var selected = slots.Single(f => f.Name == Two);
+                var plan = store.PrepareAll(set, slots);
+                DateTime stamp = File.GetLastWriteTimeUtc(FileOf(set));
+                Put(FileOf(set), "second-alt");
+                File.SetLastWriteTimeUtc(FileOf(set), stamp);
+                Unchanged(delegate {
+                    Reject(delegate { store.Slots(set); });
+                    Reject(delegate { store.Restore(set, selected); });
+                    Reject(delegate { store.RestoreAll(plan); });
+                });
+            });
+            Run("missing or additional numbered members invalidate a full manual set", delegate {
+                var set = store.BackupAll(store.Live(), "members");
+                string path = Path.Combine(set.Path, A, Three);
+                string extra = Path.Combine(set.Path, A, "ArchiveSaveFile.4.sav");
+                File.Move(path, extra);
+                Unchanged(delegate { Reject(delegate { store.Slots(set); }); });
+                File.Move(extra, path);
+                Put(extra, "extra");
+                Unchanged(delegate { Reject(delegate { store.Slots(set); }); });
+                File.Delete(extra);
+                File.Delete(path);
+                Unchanged(delegate { Reject(delegate { store.Slots(set); }); });
+            });
+            Run("missing or modified full-set manifest blocks reading and confirmed restores", delegate {
+                var set = store.BackupAll(store.Live(), "metadata");
+                var slots = store.Slots(set);
+                var plan = store.PrepareAll(set, slots);
+                string metadata = Path.Combine(set.Path, "slot.txt");
+                Put(metadata, "invalid");
+                Unchanged(delegate {
+                    Reject(delegate { store.Slots(set); });
+                    Reject(delegate { store.Restore(set, slots[0]); });
+                    Reject(delegate { store.RestoreAll(plan); });
+                });
+                File.Delete(metadata);
+                Unchanged(delegate { Reject(delegate { store.Slots(set); }); });
+            });
+            Run("manual full sets with unexpected attachments cannot be moved by management commands", delegate {
+                var set = store.BackupAll(store.Live(), "notes");
+                Put(Path.Combine(set.Path, A, "notes.txt"), "keep");
+                string before = TreeSnapshot(set.Path, null);
+                Unchanged(delegate {
+                    Reject(delegate { store.Rename(set, "moved"); });
+                    Reject(delegate { store.Remove(set); });
+                });
+                Check(TreeSnapshot(set.Path, null) == before, "management lost an attachment");
+            });
+            Run("interrupted group backup never removes a colliding second file or manifest", delegate {
+                foreach (string foreign in new[] { Two, "slot.txt" })
+                {
+                    string collision = null;
+                    Unchanged(delegate {
+                        Reject(delegate { store.BackupAll(store.Live(), "collision", delegate(int count) {
+                            if (count != 1) return;
+                            string stage = Directory.GetDirectories(Path.Combine(store.Home, "Work"))
+                                .Single(f => File.Exists(Path.Combine(f, A, One)));
+                            collision = foreign == Two ? Path.Combine(stage, A, Two) : Path.Combine(stage, foreign);
+                            Put(collision, "external");
+                        }); });
+                    });
+                    Check(collision != null && File.ReadAllText(collision) == "external", "unowned file deleted");
+                    Check(!store.Backups().Any(), "collision published a partial set");
+                }
+            });
+            Run("all-slots stage verifies the final stored bytes before publishing", delegate {
+                bool injected = false;
+                Unchanged(delegate {
+                    Reject(delegate { store.BackupAll(store.Live(), "staged", delegate(int count) {
+                        if (count != 2) return;
+                        string path = Directory.GetFiles(Path.Combine(store.Home, "Work"), One,
+                            SearchOption.AllDirectories).Single();
+                        Put(path, "wrong");
+                        injected = true;
+                    }); });
+                });
+                Check(injected, "stage mutation was not exercised");
+                NoPartialBackup();
+            });
+            Run("a note starting with a slot prefix stays intact after a multi-slot backup is renamed", delegate {
+                var set = store.BackupAll(store.Live(), "第2档_旧战场");
+                Check(BackupList.Title(set) == "第2档_旧战场", "stripped user's prefix");
+                var renamed = store.Rename(set, "全部档位_战前");
+                Check(BackupList.Title(renamed) == "全部档位_战前" && store.Slots(renamed).Count == 3,
+                    "nested label or backup contents changed");
+                var original = store.Backup(Second(), "全部档位_只是备注");
+                Check(BackupList.Title(original) == "全部档位_只是备注" && store.Slots(original).Count == 1,
+                    "single-slot compatibility");
+            });
+            Run("legacy multi-slot, multiple accounts", delegate {
+                Put(Legacy("multi", A, One), "first-old");
+                Put(Legacy("multi", A, Two), "second-old");
+                Put(Legacy("multi", A, "ShareArchiveSaveFile.sav"), "shared-old");
+                Put(Legacy("multi", B, Two), "different user");
+                BackupSet set = Find("multi");
+                Check(store.Slots(set).Count == 2, "wrong legacy slot count");
+                RestoreSecond(set, "second-old", true);
+                Check(File.ReadAllText(FileOf(set)) == "second-old", "legacy backup modified");
+            });
+            Run("legacy trimmed to one slot", delegate {
+                Put(Legacy("trimmed", A, Two), "old");
+                RestoreSecond(Find("trimmed"), "old", true);
+            });
+            Run("recover missing slot without overwriting another", delegate {
+                Put(Legacy("rescue", A, Two), "saved");
+                File.Delete(Current(Two));
+                RestoreSecond(Find("rescue"), "saved", false);
+            });
+            Run("reject foreign account, empty folder, wrong name and empty file", delegate {
+                Put(Legacy("foreign", B, Two), "wrong account");
+                Directory.CreateDirectory(Path.GetDirectoryName(Legacy("empty", A, Two)));
+                Put(Legacy("badname", A, "ArchiveSaveFile.2.sav.bak"), "not a save");
+                Put(Legacy("zero", A, Two), "");
+                Unchanged(delegate {
+                    foreach (BackupSet set in store.Backups().Where(s => s.Kind == "Legacy"))
+                        foreach (SlotFile file in store.Slots(set))
+                            Reject(delegate { store.Restore(set, file); });
+                });
+            });
+            Run("missing source after selection", delegate {
+                Put(Legacy("lost", A, Two), "old");
+                BackupSet set = Find("lost");
+                SlotFile file = Second(set);
+                File.Delete(FileOf(set));
+                Unchanged(delegate { Reject(delegate { store.Restore(set, file); }); });
+            });
+            Run("changed backup after selection", delegate {
+                Put(Legacy("changed", A, Two), "old");
+                BackupSet set = Find("changed");
+                SlotFile file = Second(set);
+                Put(FileOf(set), "replaced with other content");
+                Unchanged(delegate { Reject(delegate { store.Restore(set, file); }); });
+            });
+            Run("changed live save after selection", delegate {
+                SlotFile file = Second();
+                Put(Current(Two), "newer progress has arrived");
+                Unchanged(delegate { Reject(delegate { store.Backup(file, "stale"); }); });
+            });
+            Run("damaged manual backup, same length and timestamp", delegate {
+                BackupSet set = store.Backup(Second(), "integrity");
+                DateTime stamp = File.GetLastWriteTimeUtc(FileOf(set));
+                Put(FileOf(set), "second-bad");
+                File.SetLastWriteTimeUtc(FileOf(set), stamp);
+                store = new SlotStore(root, A);
+                Unchanged(delegate {
+                    Reject(delegate {
+                        BackupSet saved = store.Backups().Single(b => b.Kind == "Manual");
+                        store.Restore(saved, Second(saved));
+                    });
+                });
+            });
+            Run("manual rename and soft remove", delegate {
+                Unchanged(delegate {
+                    BackupSet set = store.Backup(Second(), "before");
+                    string oldName = set.Name;
+                    set = store.Rename(set, "after");
+                    Check(set.Name != oldName && File.ReadAllText(FileOf(set)) == "second-new", "rename failed");
+                    store.Remove(set);
+                    Check(!store.Backups().Any(b => b.Kind == "Manual"), "removed backup still active");
+                    Check(Directory.GetFiles(Path.Combine(root, "SBR_SingleSlot"), Two,
+                        SearchOption.AllDirectories).Any(p => File.ReadAllText(p) == "second-new"), "not a soft remove");
+                });
+            });
+            Run("legacy backups allow rename, automatic backups cannot be renamed", delegate {
+                Put(Legacy("original", A, Two), "old");
+                BackupSet legacy = Find("original");
+                BackupSet undo = RestoreSecond(legacy, "old", true);
+                Unchanged(delegate {
+                    Reject(delegate { store.Rename(undo, "edited"); });
+                    var renamed = store.Rename(legacy, "edited");
+                    Check(renamed.Name == "edited" && renamed.Kind == "Legacy" &&
+                        renamed.Path == Path.Combine(root, "SBR_SaveGamesBackup", "edited") &&
+                        !Directory.Exists(legacy.Path), "unexpected legacy rename destination");
+                    Check(File.ReadAllText(FileOf(renamed)) == "old" &&
+                        File.ReadAllText(FileOf(undo)) == "second-new", "protected backup contents changed");
+                });
+            });
+            Run("soft removal preserves a legacy folder including every account, slot and attachment", delegate {
+                var set = Pair("shared");
+                Put(Legacy(set.Name, B, Three), "foreign slot");
+                Put(Legacy(set.Name, A, "ShareArchiveSaveFile.sav"), "shared settings");
+                Put(Path.Combine(set.Path, "extra", "record.txt"), "my notes");
+                Directory.CreateDirectory(Path.Combine(set.Path, "empty"));
+                string original = TreeSnapshot(set.Path, null);
+                Unchanged(delegate { store.Remove(set); });
+                string moved = Path.Combine(store.Home, "Removed", "Legacy", set.Name);
+                Check(!Directory.Exists(set.Path) && TreeSnapshot(moved, null) == original, "incomplete soft removal");
+                Check(!store.Backups().Any() && !new SlotStore(root, B).Backups().Any(),
+                    "removed legacy backup still in the catalog");
+            });
+            Run("soft removing colliding legacy backups never overwrites a previous copy", delegate {
+                var first = Pair("same");
+                string parent = Path.Combine(store.Home, "Removed", "Legacy");
+                Unchanged(delegate {
+                    store.Remove(first);
+                    Put(Legacy("same", A, Two), "new copy");
+                    store.Remove(Find("same"));
+                });
+                var copies = Directory.GetDirectories(parent);
+                Check(copies.Length == 2 && copies.Any(p => File.ReadAllText(Path.Combine(p, A, Two)) == "new copy")
+                    && File.ReadAllText(Path.Combine(parent, "same", A, Two)) == "old two",
+                    "one of the removed copies was lost");
+            });
+            Run("soft removed automatic copies retain their payload and validation record", delegate {
+                var set = Pair("multi");
+                var auto = RestoreSecond(set, "old two", true);
+                string original = TreeSnapshot(auto.Path, null);
+                Unchanged(delegate { store.Remove(auto); });
+                string moved = Path.Combine(store.Home, "Removed", "Auto", auto.Name);
+                Check(!Directory.Exists(auto.Path) && TreeSnapshot(moved, null) == original &&
+                    store.Backups().Single().Path == set.Path, "automatic backup was not moved intact");
+                Unchanged(delegate { Reject(delegate { store.DeleteAuto(auto); }); });
+                Check(TreeSnapshot(moved, null) == original, "stale handle deleted a removed copy");
+            });
+            Run("real deletion removes only the requested valid automatic copy", delegate {
+                var set = Pair("multi");
+                var first = RestoreSecond(set, "old two", true);
+                var second = RestoreSecond(set, "old two", true);
+                string remaining = TreeSnapshot(second.Path, null), source = TreeSnapshot(set.Path, null);
+                string removed = Path.Combine(store.Home, "Removed", "Auto", first.Name);
+                Unchanged(delegate { store.DeleteAuto(first); });
+                Check(!Directory.Exists(first.Path) && !Directory.Exists(removed), "delete was a soft removal");
+                Check(TreeSnapshot(second.Path, null) == remaining && TreeSnapshot(set.Path, null) == source,
+                    "delete changed a different backup");
+                Check(store.Backups().Single(b => b.Kind == "Auto").Path == second.Path, "wrong auto deleted");
+            });
+            Run("real deletion rejects manual and legacy backups", delegate {
+                var manual = store.Backup(Second(), "keep");
+                var legacy = Pair("keep");
+                string before = TreeSnapshot(root, null);
+                Reject(delegate { store.DeleteAuto(manual); });
+                Reject(delegate { store.DeleteAuto(legacy); });
+                Check(TreeSnapshot(root, null) == before, "non-automatic backup changed during deletion");
+            });
+            Run("automatic deletion refuses unexpected top-level files and account attachments", delegate {
+                var auto = RestoreSecond(Pair("old"), "old two", true);
+                foreach (string file in new[] { Path.Combine(auto.Path, "note.txt"), Path.Combine(auto.Path, A, "note.txt") })
+                {
+                    Put(file, "personal");
+                    string snapshot = TreeSnapshot(root, null);
+                    Reject(delegate { store.DeleteAuto(auto); });
+                    Check(TreeSnapshot(root, null) == snapshot, "unexpected files triggered partial deletion");
+                    File.Delete(file);
+                }
+            });
+            Run("automatic deletion rejects tampered payload and missing manifest", delegate {
+                var auto = RestoreSecond(Pair("old"), "old two", true);
+                string payload = FileOf(auto);
+                Put(payload, "second-alt");
+                string damaged = TreeSnapshot(root, null);
+                Reject(delegate { store.DeleteAuto(auto); });
+                Check(TreeSnapshot(root, null) == damaged, "tampered backup partially deleted");
+                Put(payload, "second-new");
+                File.Delete(Path.Combine(auto.Path, "slot.txt"));
+                string missing = TreeSnapshot(root, null);
+                Reject(delegate { store.DeleteAuto(auto); });
+                Check(TreeSnapshot(root, null) == missing, "incomplete backup partially deleted");
+            });
+            Run("another account cannot remove or permanently delete unrelated copies", delegate {
+                var legacy = Pair("onlyA");
+                var auto = RestoreSecond(legacy, "old two", true);
+                var other = new SlotStore(root, B);
+                string snapshot = TreeSnapshot(root, null);
+                Reject(delegate { other.Remove(legacy); });
+                Reject(delegate { other.Remove(auto); });
+                Reject(delegate { other.DeleteAuto(auto); });
+                Check(TreeSnapshot(root, null) == snapshot, "foreign account altered stored files");
+            });
+            Run("batch preview is read-only and freezes noncontiguous checks rather than row positions", delegate {
+                var copies = AutoCopies(5);
+                var selected = new List<BackupSet> { copies[4], copies[1], copies[3] };
+                string original = TreeSnapshot(root, null);
+                SlotStore.AutoDeletePlan plan = store.PrepareAutoDeletion(selected);
+                Check(plan.Count == 3 && plan.Skipped == 0 && TreeSnapshot(root, null) == original,
+                    "preparing or cancelling a deletion must not touch any files");
+                selected.Clear();
+                selected.Add(copies[0]);
+                Unchanged(delegate {
+                    SlotStore.AutoDeleteResult result = store.DeleteSelectedAuto(plan);
+                    Check(result.Deleted == 3 && result.Skipped == 0, "wrong deletion count");
+                });
+                Check(!Directory.Exists(copies[1].Path) && !Directory.Exists(copies[3].Path) &&
+                    !Directory.Exists(copies[4].Path) && File.ReadAllText(FileOf(copies[0])) == "progress 0" &&
+                    File.ReadAllText(FileOf(copies[2])) == "progress 2", "wrong checked paths were deleted");
+                Check(!Directory.Exists(Path.Combine(store.Home, "Removed")) &&
+                    Directory.GetFileSystemEntries(Path.Combine(store.Home, "Work")).Length == 0,
+                    "batch deletion became soft removal or left work files behind");
+            });
+            Run("select all auto copies leaves live data, removed copies and all manual formats intact", delegate {
+                var copies = AutoCopies(5);
+                string removed = store.Remove(copies[2]);
+                var manual = store.Backup(Second(), "还原前");
+                var group = store.BackupAll(store.Live(), "还原前");
+                var legacy = Find("batch source");
+                var keep = new[] { removed, manual.Path, group.Path, legacy.Path };
+                var snapshots = keep.Select(p => TreeSnapshot(p, null)).ToArray();
+                var all = BackupList.Arrange(store.Backups(), "Auto", BackupOrder.Newest, "");
+                Check(all.Count == 4, "bad auto filter");
+                Unchanged(delegate {
+                    var result = store.DeleteSelectedAuto(store.PrepareAutoDeletion(all));
+                    Check(result.Deleted == 4 && result.Skipped == 0, "failed to remove all four auto copies");
+                });
+                Check(!store.Backups().Any(x => x.Kind == "Auto") &&
+                    keep.Select(p => TreeSnapshot(p, null)).SequenceEqual(snapshots), "non-auto data was touched");
+            });
+            Run("select all on filtered same-second auto copies uses full paths, never display names", delegate {
+                var copies = AutoCopies(4);
+                const string name = "第2档_还原前_2024-08-20_12-34-56";
+                var paths = new List<string>();
+                for (int i = 0; i < copies.Count; i++)
+                {
+                    string path = Path.Combine(store.Home, "Auto", name + (i == 0 ? "" : " (" + (i + 1) + ")"));
+                    Directory.Move(copies[i].Path, path);
+                    paths.Add(path);
+                }
+                var visible = BackupList.Arrange(store.Backups(), "Auto", BackupOrder.Oldest, "前 (");
+                Check(visible.Count == 3 && visible.All(x => BackupList.Title(x) == "还原前"), "bad filtered selection");
+                var plan = store.PrepareAutoDeletion(visible);
+                visible.Reverse();
+                Unchanged(delegate {
+                    var result = store.DeleteSelectedAuto(plan);
+                    Check(result.Deleted == 3 && result.Skipped == 0, "same-second copies were collapsed");
+                });
+                Check(store.Backups().Single(x => x.Kind == "Auto").Path == paths[0] &&
+                    File.ReadAllText(Path.Combine(paths[0], A, Two)) == "progress 0", "filtered-out copy was deleted");
+            });
+            Run("empty, repeated, null and mixed-type selections cannot create a deletion plan", delegate {
+                var copies = AutoCopies(2);
+                var same = store.Backups().Single(x => x.Path == copies[0].Path);
+                var legacy = Find("batch source");
+                var manual = store.Backup(Second(), "还原前");
+                var group = store.BackupAll(store.Live(), "还原前");
+                string original = TreeSnapshot(root, null);
+                Reject(delegate { store.PrepareAutoDeletion(null); });
+                Reject(delegate { store.PrepareAutoDeletion(new BackupSet[0]); });
+                Reject(delegate { store.PrepareAutoDeletion(new[] { copies[0], null }); });
+                Reject(delegate { store.PrepareAutoDeletion(new[] { copies[0], copies[0] }); });
+                Reject(delegate { store.PrepareAutoDeletion(new[] { same, copies[0] }); });
+                foreach (var other in new[] { legacy, manual, group })
+                {
+                    Reject(delegate { store.PrepareAutoDeletion(new[] { other }); });
+                    Reject(delegate { store.PrepareAutoDeletion(new[] { copies[0], other, copies[1] }); });
+                }
+                Reject(delegate { store.DeleteSelectedAuto(null); });
+                Check(TreeSnapshot(root, null) == original, "rejected plan changed the fixture");
+            });
+            Run("mixed-account auto backups are skipped outside the current account", delegate {
+                var own = AutoCopies(2);
+                var other = new SlotStore(root, B);
+                var source = other.Backup(other.Live().Single(), "foreign source");
+                var foreign = other.Restore(source, other.Slots(source).Single());
+                string retained = TreeSnapshot(foreign.Path, null);
+                var plan = store.PrepareAutoDeletion(new[] { own[0], foreign, own[1] });
+                Check(plan.Count == 2 && plan.Skipped == 1, "foreign account was not skipped at preview");
+                Unchanged(delegate {
+                    var result = store.DeleteSelectedAuto(plan);
+                    Check(result.Deleted == 2 && result.Skipped == 1, "foreign-account count");
+                });
+                Check(!own.Any(x => Directory.Exists(x.Path)) && TreeSnapshot(foreign.Path, null) == retained,
+                    "wrong account affected");
+            });
+            Run("deletion plans are bound to their issuing store and may be used only once", delegate {
+                var copies = AutoCopies(2);
+                var plan = store.PrepareAutoDeletion(copies);
+                string original = TreeSnapshot(root, null);
+                Reject(delegate { new SlotStore(root, B).DeleteSelectedAuto(plan); });
+                Reject(delegate { new SlotStore(root, A).DeleteSelectedAuto(plan); });
+                Check(TreeSnapshot(root, null) == original, "foreign plan executor touched files");
+                var result = store.DeleteSelectedAuto(plan);
+                Check(result.Deleted == 2, "valid plan rejected after wrong-store attempts");
+                var later = RestoreSecond(Find("batch source"), "old two", true);
+                string after = TreeSnapshot(root, null);
+                Reject(delegate { store.DeleteSelectedAuto(plan); });
+                Check(TreeSnapshot(root, null) == after && Directory.Exists(later.Path), "plan replay deleted new files");
+            });
+            Run("select-all snapshot excludes auto copies created while confirming", delegate {
+                var selected = AutoCopies(3);
+                var plan = store.PrepareAutoDeletion(selected);
+                var newer = RestoreSecond(Find("batch source"), "old two", true);
+                string payload = TreeSnapshot(newer.Path, null);
+                Unchanged(delegate {
+                    var result = store.DeleteSelectedAuto(plan);
+                    Check(result.Deleted == 3 && result.Skipped == 0, "selection expanded during confirmation");
+                });
+                Check(store.Backups().Single(x => x.Kind == "Auto").Path == newer.Path &&
+                    TreeSnapshot(newer.Path, null) == payload, "new automatic copy deleted by a sweeping rescan");
+            });
+            Run("preview skips missing, damaged and unexpected files without modifying surviving copies", delegate {
+                var copies = AutoCopies(5);
+                string moved = store.Remove(copies[0]);
+                Put(FileOf(copies[1]), "corrupted");
+                Put(Path.Combine(copies[2].Path, A, "notes.txt"), "extra");
+                File.Delete(Path.Combine(copies[3].Path, "slot.txt"));
+                string raw = TreeSnapshot(root, null);
+                var keep = new[] { moved, copies[1].Path, copies[2].Path, copies[3].Path };
+                var unchanged = keep.Select(f => TreeSnapshot(f, null)).ToArray();
+                var plan = store.PrepareAutoDeletion(copies);
+                Check(plan.Count == 1 && plan.Skipped == 4 && TreeSnapshot(root, null) == raw, "unsafe preview");
+                Unchanged(delegate {
+                    var result = store.DeleteSelectedAuto(plan);
+                    Check(result.Deleted == 1 && result.Skipped == 4, "incorrect summary for preflight skips");
+                });
+                Check(!Directory.Exists(copies[4].Path) && keep.Select(f => TreeSnapshot(f, null)).SequenceEqual(unchanged),
+                    "damaged or moved backup affected");
+            });
+            Run("the batch result combines skipped preview rows and changes during confirmation", delegate {
+                var copies = AutoCopies(5);
+                Put(Path.Combine(copies[1].Path, "personal.txt"), "preexisting");
+                var plan = store.PrepareAutoDeletion(copies);
+                Check(plan.Count == 4 && plan.Skipped == 1, "preflight count");
+                Put(Path.Combine(copies[2].Path, "slot.txt"), "changed after preview");
+                Put(Path.Combine(copies[3].Path, A, "extra.txt"), "later");
+                var keep = new[] { copies[1], copies[2], copies[3] };
+                var unchanged = keep.Select(x => TreeSnapshot(x.Path, null)).ToArray();
+                Unchanged(delegate {
+                    var result = store.DeleteSelectedAuto(plan);
+                    Check(result.Deleted == 2 && result.Skipped == 3, "skipped or deleted count mismatch");
+                });
+                Check(!Directory.Exists(copies[0].Path) && !Directory.Exists(copies[4].Path) &&
+                    keep.Select(x => TreeSnapshot(x.Path, null)).SequenceEqual(unchanged),
+                    "batch failed to preserve changed files or continue after a failure");
+            });
+            Run("another valid auto copy at an approved path is rejected even with the same size and write time", delegate {
+                var copies = AutoCopies(3);
+                var plan = store.PrepareAutoDeletion(new[] { copies[0], copies[1] });
+                DateTime stamp = File.GetLastWriteTimeUtc(FileOf(copies[0]));
+                string parked = Path.Combine(root, "parked");
+                Directory.Move(copies[0].Path, parked);
+                Directory.Move(copies[2].Path, copies[0].Path);
+                File.SetLastWriteTimeUtc(FileOf(copies[0]), stamp);
+                Check(File.ReadAllText(FileOf(copies[0])) == "progress 2" && store.Slots(copies[0]).Count == 1,
+                    "replacement fixture is not valid");
+                string preserved = TreeSnapshot(copies[0].Path, null);
+                Unchanged(delegate {
+                    var result = store.DeleteSelectedAuto(plan);
+                    Check(result.Deleted == 1 && result.Skipped == 1, "replaced path was not skipped");
+                });
+                Check(!Directory.Exists(copies[1].Path) && TreeSnapshot(copies[0].Path, null) == preserved,
+                    "same-path replacement deleted");
+            });
+            Run("a newly locked auto copy is kept and unrelated checks still complete", delegate {
+                var copies = AutoCopies(3);
+                var plan = store.PrepareAutoDeletion(copies);
+                string before = TreeSnapshot(copies[1].Path, null);
+                Unchanged(delegate {
+                    using (File.Open(FileOf(copies[1]), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        var result = store.DeleteSelectedAuto(plan);
+                        Check(result.Deleted == 2 && result.Skipped == 1, "locked copy blocked the other deletions");
+                    }
+                });
+                Check(TreeSnapshot(copies[1].Path, null) == before && !Directory.Exists(copies[0].Path) &&
+                    !Directory.Exists(copies[2].Path), "locked copy changed or eligible backup retained");
+            });
+            Run("deleting all undo copies from a full restore preserves every restored slot and its source", delegate {
+                var group = store.BackupAll(store.Live(), "all three");
+                Put(Current(One), "recent first");
+                Put(Current(Two), "recent second");
+                Put(Current(Three), "recent third");
+                var undo = store.RestoreAll(store.PrepareAll(group, store.Slots(group)));
+                string source = TreeSnapshot(group.Path, null);
+                Check(undo.Count == 3, "expected one automatic copy per slot");
+                Unchanged(delegate {
+                    var result = store.DeleteSelectedAuto(store.PrepareAutoDeletion(undo));
+                    Check(result.Deleted == 3 && result.Skipped == 0, "did not delete all selected slots");
+                });
+                Check(TreeSnapshot(group.Path, null) == source && !store.Backups().Any(x => x.Kind == "Auto"),
+                    "group backup changed while clearing auto copies");
+            });
+            Run("restore all replaces only matching numbered slots and preserves one undo per overwrite", delegate {
+                var set = Pair("multi");
+                Put(Legacy(set.Name, A, "ShareArchiveSaveFile.sav"), "do not copy");
+                Put(Legacy(set.Name, A, "UserSettingSaveGame.sav"), "do not copy");
+                Put(Legacy(set.Name, A, Three + ".bak"), "ignore");
+                Put(Legacy(set.Name, A, Path.Combine("sub", Three)), "not a slot");
+                Put(Legacy(set.Name, B, Two), "foreign data");
+                Put(Legacy(set.Name, B, Three), "foreign data");
+                string untouched = TreeSnapshot(live, Current(One), Current(Two));
+                string source = TreeSnapshot(set.Path, null), before = Snapshot(null);
+                var plan = store.PrepareAll(set, store.Slots(set));
+                Check(Snapshot(null) == before && !store.Backups().Any(s => s.Kind == "Auto"),
+                    "preparing the confirmation wrote game or undo data");
+                var undo = store.RestoreAll(plan);
+                CheckRestoredPair(untouched);
+                Check(TreeSnapshot(set.Path, null) == source, "restore changed the backup source");
+                Check(undo.Count == 2 && undo.All(b => b.Kind == "Auto") && undo[0].Path != undo[1].Path &&
+                    store.Backups().Count(s => s.Kind == "Auto") == 2, "incorrect undo count");
+                var copies = undo.ToDictionary(b => store.Slots(b).Single().Name,
+                    b => File.ReadAllText(Path.Combine(b.Path, A, store.Slots(b).Single().Name)));
+                Check(copies[One] == "first" && copies[Two] == "second-new", "incorrect undo contents");
+            });
+            Run("restore all fills a missing slot without fabricating its undo", delegate {
+                var set = Pair("multi");
+                File.Delete(Current(Two));
+                string untouched = TreeSnapshot(live, Current(One), Current(Two));
+                var undo = store.RestoreAll(store.PrepareAll(set, store.Slots(set)));
+                CheckRestoredPair(untouched);
+                var only = undo.Single();
+                Check(only.Kind == "Auto" && store.Slots(only).Single().Name == One &&
+                    File.ReadAllText(Path.Combine(only.Path, A, One)) == "first", "unexpected missing-slot undo");
+            });
+            Run("restoring two missing slots creates no automatic backup", delegate {
+                var set = Pair("rescue");
+                File.Delete(Current(One));
+                File.Delete(Current(Two));
+                string untouched = TreeSnapshot(live, Current(One), Current(Two));
+                var undo = store.RestoreAll(store.PrepareAll(set, store.Slots(set)));
+                CheckRestoredPair(untouched);
+                Check(undo.Count == 0 && !store.Backups().Any(s => s.Kind == "Auto"), "phantom undo");
+            });
+            Run("batch mode rejects every single-slot format", delegate {
+                Put(Legacy("single", A, Two), "old two");
+                var single = Find("single");
+                var manual = store.Backup(Second(), "manual");
+                var auto = RestoreSecond(single, "old two", true);
+                Unchanged(delegate {
+                    foreach (var item in new[] { single, manual, auto })
+                        Reject(delegate { store.PrepareAll(item, store.Slots(item)); });
+                });
+            });
+            Run("batch mode rejects an incomplete list and duplicated or mixed slot objects", delegate {
+                var set = Pair("multi");
+                var unrelated = Pair("other");
+                var slots = store.Slots(set);
+                Unchanged(delegate {
+                    Reject(delegate { store.PrepareAll(set, slots.Take(1).ToList()); });
+                    Reject(delegate { store.PrepareAll(set, new List<SlotFile> { slots[0], slots[0] }); });
+                    Reject(delegate { store.PrepareAll(set, new List<SlotFile> { slots[0], Second(unrelated) }); });
+                });
+            });
+            Run("batch mode detects a zero-byte numbered slot omitted by the normal scan", delegate {
+                var set = Pair("multi");
+                Put(Legacy(set.Name, A, Three), "");
+                Unchanged(delegate { Reject(delegate { store.PrepareAll(set, store.Slots(set)); }); });
+            });
+            Run("batch mode refuses edited source bytes with the original time and size", delegate {
+                var set = Pair("multi");
+                var plan = store.PrepareAll(set, store.Slots(set));
+                DateTime modified = File.GetLastWriteTimeUtc(FileOf(set));
+                Put(FileOf(set), "new two");
+                File.SetLastWriteTimeUtc(FileOf(set), modified);
+                Unchanged(delegate { Reject(delegate { store.RestoreAll(plan); }); });
+            });
+            Run("batch mode refuses a changed slot list after confirmation", delegate {
+                var set = Pair("multi");
+                var plan = store.PrepareAll(set, store.Slots(set));
+                Put(Legacy(set.Name, A, Three), "new third");
+                Unchanged(delegate { Reject(delegate { store.RestoreAll(plan); }); });
+                plan = store.PrepareAll(set, store.Slots(set));
+                File.Delete(FileOf(set));
+                Unchanged(delegate { Reject(delegate { store.RestoreAll(plan); }); });
+            });
+            Run("batch mode aborts if a later target changed without changing size or time", delegate {
+                var set = Pair("multi");
+                var plan = store.PrepareAll(set, store.Slots(set));
+                DateTime modified = File.GetLastWriteTimeUtc(Current(Two));
+                Put(Current(Two), "second-alt");
+                File.SetLastWriteTimeUtc(Current(Two), modified);
+                Unchanged(delegate { Reject(delegate { store.RestoreAll(plan); }); });
+            });
+            Run("batch confirmation detects disappearing and newly created targets", delegate {
+                var set = Pair("multi");
+                var plan = store.PrepareAll(set, store.Slots(set));
+                File.Delete(Current(Two));
+                Unchanged(delegate { Reject(delegate { store.RestoreAll(plan); }); });
+                plan = store.PrepareAll(set, store.Slots(set));
+                Put(Current(Two), "cloud save");
+                Unchanged(delegate { Reject(delegate { store.RestoreAll(plan); }); });
+            });
+            Run("restore-all plan cannot be used for another account", delegate {
+                var set = Pair("both");
+                Put(Legacy(set.Name, B, One), "other one");
+                Put(Legacy(set.Name, B, Two), "other two");
+                var other = new SlotStore(root, B);
+                var plan = store.PrepareAll(set, store.Slots(set));
+                Unchanged(delegate {
+                    Reject(delegate { other.PrepareAll(set, store.Slots(set)); });
+                    Reject(delegate { other.RestoreAll(plan); });
+                });
+            });
+            Run("restore all leaves live files intact when undo storage is blocked", delegate {
+                var set = Pair("multi");
+                var plan = store.PrepareAll(set, store.Slots(set));
+                string obstacle = Path.Combine(store.Home, "Auto");
+                Put(obstacle, "blocked");
+                Unchanged(delegate { Reject(delegate { store.RestoreAll(plan); }); });
+                Check(File.ReadAllText(obstacle) == "blocked", "undo obstacle overwritten");
+            });
+            Run("all undo copies are ready before the first install, and a later write aborts safely", delegate {
+                var set = Pair("multi");
+                var plan = store.PrepareAll(set, store.Slots(set));
+                string other = Snapshot(Current(Two));
+                bool staged = false;
+                try
+                {
+                    store.RestoreAll(plan, delegate(int count) {
+                        if (count != 1) return;
+                        staged = store.Backups().Count(x => x.Kind == "Auto") == 2 &&
+                            File.ReadAllText(Current(One)) == "old one" && File.ReadAllText(Current(Two)) == "second-new";
+                        Put(Current(Two), "concurrent game write");
+                    });
+                    throw new Exception("missed concurrent write");
+                }
+                catch (IOException ex) { Check(ex.Message.Contains("已回退"), "missing rollback status"); }
+                Check(staged, "not all undo files were ready at first install");
+                Check(Snapshot(Current(Two)) == other && File.ReadAllText(Current(Two)) == "concurrent game write",
+                    "first slot not reverted or later game write lost");
+                Check(Directory.GetFileSystemEntries(Path.Combine(store.Home, "Work")).Length == 0, "staging residue");
+            });
+            Run("late failure rolls back multiple replacements and a newly added slot", delegate {
+                var set = Pair("mixed");
+                Put(Legacy(set.Name, A, Three), "old three");
+                File.Delete(Current(Two));
+                var plan = store.PrepareAll(set, store.Slots(set));
+                Check(plan.Count == 3 && plan.Summary.Contains("第 1、3 档") && plan.Summary.Contains("第 2 档"),
+                    "confirmation does not distinguish additions from replacements");
+                int last = 0;
+                Unchanged(delegate {
+                    try
+                    {
+                        store.RestoreAll(plan, delegate(int count) {
+                            last = count;
+                            if (count == 3) throw new IOException("simulated late error");
+                        });
+                        throw new Exception("a final error was ignored");
+                    }
+                    catch (IOException ex) { Check(ex.Message.Contains("已回退"), "incomplete rollback"); }
+                });
+                Check(last == 3 && !File.Exists(Current(Two)), "new file was left behind");
+                Check(store.Backups().Count(x => x.Kind == "Auto") == 2, "undo copies lost");
+                Check(Directory.GetFileSystemEntries(Path.Combine(store.Home, "Work")).Length == 0, "rollback residue");
+            });
+            Run("concurrent edit to a completed slot is preserved instead of being overwritten by rollback", delegate {
+                var set = Pair("multi");
+                var plan = store.PrepareAll(set, store.Slots(set));
+                string other = Snapshot(Current(One));
+                try
+                {
+                    store.RestoreAll(plan, delegate(int count) {
+                        if (count == 2) Put(Current(One), "sync client");
+                    });
+                    throw new Exception("second verification missed an external write");
+                }
+                catch (IOException ex) { Check(ex.Message.Contains(One) && ex.Message.Contains("工作目录"), "missing path"); }
+                Check(Snapshot(Current(One)) == other && File.ReadAllText(Current(One)) == "sync client",
+                    "external update was lost or unrelated slot changed");
+                string previous = Directory.GetFiles(Path.Combine(store.Home, "Work"), One + ".previous",
+                    SearchOption.AllDirectories).Single();
+                Check(File.ReadAllText(previous) == "first", "original file not preserved");
+            });
+            Run("tampered rollback file is never copied into the live folder", delegate {
+                var set = Pair("multi");
+                var plan = store.PrepareAll(set, store.Slots(set));
+                string other = Snapshot(Current(One));
+                string prior = null;
+                try
+                {
+                    store.RestoreAll(plan, delegate(int count) {
+                        if (count == 1) {
+                            prior = Directory.GetFiles(Path.Combine(store.Home, "Work"), One + ".previous",
+                                SearchOption.AllDirectories).Single();
+                            Put(prior, "corrupted rollback");
+                        }
+                    });
+                    throw new Exception("changed previous file was discarded");
+                }
+                catch (IOException ex) { Check(ex.Message.Contains("工作目录"), "missing manual recovery status"); }
+                Check(prior != null && File.Exists(prior) && File.ReadAllText(Current(One)) != "corrupted rollback",
+                    "bad recovery data was used");
+                Check(Snapshot(Current(One)) == other, "other slots not rolled back");
+                var copy = store.Backups().Single(x => x.Kind == "Auto" && store.Slots(x).Single().Name == One);
+                Check(File.ReadAllText(Path.Combine(copy.Path, A, One)) == "first", "verified undo missing");
+            });
+            Run("a damaged pending file aborts before that slot is written", delegate {
+                var set = Pair("multi");
+                var plan = store.PrepareAll(set, store.Slots(set));
+                bool injected = false;
+                Unchanged(delegate {
+                    Reject(delegate { store.RestoreAll(plan, delegate(int count) {
+                        if (count != 1) return;
+                        var staged = Directory.GetFiles(Path.Combine(store.Home, "Work"), Two + ".new",
+                            SearchOption.AllDirectories).Single();
+                        Put(staged, "wrong");
+                        injected = true;
+                    }); });
+                });
+                Check(injected, "failed before injection");
+            });
+            Run("ambiguous slot numbers and a reused batch plan cannot perform a write", delegate {
+                var set = Pair("pair");
+                string awkward = Legacy(set.Name, A, "ArchiveSaveFile.01.sav");
+                Put(awkward, "ambiguous");
+                Unchanged(delegate { Reject(delegate { store.PrepareAll(set, store.Slots(set)); }); });
+                File.Delete(awkward);
+                var plan = store.PrepareAll(set, store.Slots(set));
+                store.RestoreAll(plan);
+                Unchanged(delegate { Reject(delegate { store.RestoreAll(plan); }); });
+                Check(store.Backups().Count(x => x.Kind == "Auto") == 2, "duplicate undo");
+            });
+            Run("permanent deletion rechecks the exact slot from the confirmation dialog", delegate {
+                var set = Pair("pair");
+                var first = RestoreSecond(set, "old two", true);
+                var second = RestoreSecond(set, "old two", true);
+                string snapshot = TreeSnapshot(root, null);
+                Reject(delegate { store.DeleteAuto(first, Second(second)); });
+                Check(snapshot == TreeSnapshot(root, null), "wrong confirmed backup was deleted");
+                Unchanged(delegate { store.DeleteAuto(second, Second(second)); });
+                Check(!Directory.Exists(second.Path) && Directory.Exists(first.Path), "wrong backup removed");
+            });
+            Run("renaming a shared multi-slot backup preserves all accounts, attachments and timestamp", delegate {
+                const string stamp = "_2024-09-02_17-25-33";
+                const string name = "旧名字" + stamp;
+                Put(Legacy(name, A, One), "old first");
+                Put(Legacy(name, A, Two), "old second");
+                Put(Legacy(name, A, "ShareArchiveSaveFile.sav"), "old shared");
+                Put(Legacy(name, B, Three), "other user");
+                Put(Legacy(name, B, Path.Combine("extra", "notes.txt")), "attachment");
+                var set = Find(name);
+                Directory.CreateDirectory(Path.Combine(set.Path, "empty"));
+                Put(Path.Combine(set.Path, "info.txt"), "top level note");
+                string snapshot = TreeSnapshot(set.Path, null);
+                Unchanged(delegate {
+                    var changed = store.Rename(set, "新名字_战前");
+                    Check(changed.Name == "新名字_战前" + stamp && BackupList.Time(changed) == BackupList.Time(set),
+                        "timestamp lost or slot prefix injected");
+                    Check(!Directory.Exists(set.Path) && TreeSnapshot(changed.Path, null) == snapshot,
+                        "renaming rewrote the backup tree");
+                    var other = new SlotStore(root, B).Backups().Single();
+                    Check(other.Path == changed.Path && Find(changed.Name).Path == changed.Path,
+                        "account views disagree on shared backup");
+                });
+            });
+            Run("renamed multi-slot backup still restores only the chosen slot and creates undo", delegate {
+                const string name = "旧档_2024-10-01_18-30-00";
+                Put(Legacy(name, A, One), "untouched");
+                Put(Legacy(name, A, Two), "old two");
+                Put(Legacy(name, B, Two), "other two");
+                var original = Find(name);
+                var stale = Second(original);
+                var renamed = store.Rename(original, "虎先锋战前");
+                Unchanged(delegate { Reject(delegate { store.Restore(renamed, stale); }); });
+                store = new SlotStore(root, A);
+                var target = BackupList.Arrange(store.Backups(), "User", BackupOrder.Newest, "先锋").Single();
+                Check(target.Path == renamed.Path, "renamed backup not found on reopening");
+                RestoreSecond(target, "old two", true);
+            });
+            Run("legacy rename resolves duplicate directory names without replacing a backup", delegate {
+                const string suffix = "_2024-11-21_09-28-46";
+                Put(Legacy("before" + suffix, A, Two), "payload");
+                Put(Legacy("after" + suffix, A, Two), "occupied");
+                Unchanged(delegate {
+                    var renamed = store.Rename(Find("before" + suffix), "after");
+                    Check(renamed.Name == "after" + suffix + " (2)" && BackupList.Title(renamed) == "after",
+                        "collision did not produce a searchable unique name");
+                    Check(File.ReadAllText(FileOf(Find("after" + suffix))) == "occupied" &&
+                        File.ReadAllText(FileOf(renamed)) == "payload", "collision damaged a backup");
+                });
+            });
+            Run("legacy rename keeps copy number and accepts a slot-like user label", delegate {
+                const string suffix = "_2024-12-10_01-02-03 (3)";
+                Put(Legacy("旧档" + suffix, A, Two), "old");
+                Unchanged(delegate {
+                    var changed = store.Rename(Find("旧档" + suffix), "第1档_自定");
+                    Check(changed.Name == "第1档_自定" + suffix && BackupList.Title(changed) == "第1档_自定",
+                        "user prefix or copy number changed");
+                    Check(Find(changed.Name).SlotLabel == "第2档", "slot came from label instead of actual file");
+                });
+            });
+            Run("one user category includes both backup formats but never undo copies", delegate {
+                Put(Legacy("第10回_战前_2024-09-10_10-00-00", A, Two), "ten");
+                var manual = store.Backup(Second(), "第2回_战前");
+                var original = store.Backups().Single(item => item.Kind == "Legacy");
+                var undo = RestoreSecond(original, "ten", true);
+                var all = store.Backups();
+                var users = BackupList.Arrange(all, "User", BackupOrder.NameAscending, "");
+                Check(all.Count == 3 && users.Count == 2 &&
+                    users[0].Path == manual.Path && users[1].Path == original.Path, "merged user group mismatch");
+                Check(BackupList.Arrange(all, "Auto", BackupOrder.Newest, "").Single().Path == undo.Path,
+                    "undo category changed");
+                Check(users.All(s => s.SlotLabel == "第2档" && !s.ToString().Contains("原版")),
+                    "one-slot display differs by source");
+            });
+            Run("slot label uses only numbered save files from the current account", delegate {
+                const string name = "shared";
+                Put(Legacy(name, A, Two), "second");
+                Put(Legacy(name, A, One), "first");
+                Put(Legacy(name, A, "ShareArchiveSaveFile.sav"), "shared");
+                Put(Legacy(name, A, Three + ".bak"), "backup");
+                Put(Legacy(name, A, Path.Combine("nested", Three)), "nested");
+                Put(Legacy(name, B, Three), "other");
+                Check(Find(name).SlotLabel == "第1、2档", "slot summary leaked unrelated entries");
+                Check(new SlotStore(root, B).Backups().Single().SlotLabel == "第3档", "other account slots leaked");
+                Put(Legacy("empty", A, "UserSettingSaveGame.sav"), "settings");
+                Check(Find("empty").SlotLabel == "无档位", "invented a slot for settings");
+            });
+            Run("renamed legacy entries participate in merged search and all four sort orders", delegate {
+                const string suffix = "_2024-10-15_15-45-30";
+                Put(Legacy("未修改" + suffix, A, Two), "old");
+                var manual = store.Backup(Second(), "第10回_战前");
+                var renamed = store.Rename(Find("未修改" + suffix), "第2回_战前");
+                var all = store.Backups();
+                foreach (BackupOrder order in Enum.GetValues(typeof(BackupOrder)))
+                {
+                    Check(BackupList.Arrange(all, "User", order, "未修改").Count == 0, "stale title");
+                    var rows = BackupList.Arrange(all, "User", order, "战前");
+                    bool manualFirst = order == BackupOrder.Newest || order == BackupOrder.NameDescending;
+                    Check(rows.Count == 2 && rows[0].Path == (manualFirst ? manual.Path : renamed.Path) &&
+                        rows[1].Path == (manualFirst ? renamed.Path : manual.Path), "combined search or sort failed");
+                }
+            });
+            Run("legacy rename rejects unrelated accounts and stale folder references", delegate {
+                Put(Legacy("onlyA", A, Two), "old A");
+                var original = Find("onlyA");
+                var other = new SlotStore(root, B);
+                Unchanged(delegate {
+                    Reject(delegate { other.Rename(original, "foreign"); });
+                    var renamed = store.Rename(original, "newA");
+                    Reject(delegate { store.Rename(original, "stale"); });
+                    Check(store.Backups().Single().Path == renamed.Path &&
+                        File.ReadAllText(FileOf(renamed)) == "old A", "foreign or stale rename altered the wrong folder");
+                });
+            });
+            Run("duplicate of a numbered legacy copy retains a single parseable suffix", delegate {
+                const string suffix = "_2024-11-21_09-28-46";
+                Put(Legacy("旧" + suffix + " (2)", A, Two), "wanted");
+                Put(Legacy("新" + suffix + " (2)", A, Two), "keep");
+                Unchanged(delegate {
+                    var renamed = store.Rename(Find("旧" + suffix + " (2)"), "新");
+                    Check(renamed.Name == "新" + suffix + " (3)" && BackupList.Title(renamed) == "新" &&
+                        File.ReadAllText(FileOf(Find("新" + suffix + " (2)"))) == "keep", "lost copy or stamp");
+                });
+            });
+            Run("long legacy titles and case-only renames keep the complete user text", delegate {
+                const string stamp = "_2024-08-20_03-02-01";
+                string title = "boss" + new string('甲', 51);
+                Put(Legacy(title + stamp, A, Two), "unchanged");
+                Unchanged(delegate {
+                    var original = Find(title + stamp);
+                    var same = store.Rename(original, BackupList.Title(original));
+                    Check(same.Name == title + stamp, "a long note was truncated");
+                    var renamed = store.Rename(same, title.ToUpperInvariant());
+                    Check(Find(renamed.Name).Name == title.ToUpperInvariant() + stamp &&
+                        File.ReadAllText(FileOf(renamed)) == "unchanged", "case-only change failed");
+                });
+            });
+            Run("reject unsafe legacy names and too-long descendant paths before any move", delegate {
+                Put(Legacy("旧档", A, Two), "safe");
+                Put(Legacy("旧档", B, Path.Combine(new string('a', 42), new string('x', 30) + ".sav")), "other");
+                var old = Find("旧档");
+                string snapshot = TreeSnapshot(old.Path, null);
+                Unchanged(delegate {
+                    foreach (string value in new string[] { null, "", "..", @"\/:*?", "CON", "lpt1.sav", "NUL" })
+                        Reject(delegate { store.Rename(old, value); });
+                    int chars = 260 - Path.GetDirectoryName(old.Path).Length - 1 - B.Length - 1 - 42 - 1 - 34 - 1;
+                    Reject(delegate { store.Rename(old, new string('Z', chars)); });
+                    Check(TreeSnapshot(old.Path, null) == snapshot && Find("旧档").Path == old.Path,
+                        "failed rename changed the original backup");
+                });
+            });
+            Run("target changes after confirmation, same length and timestamp", delegate {
+                Put(Legacy("demo", A, Two), "rollback");
+                BackupSet set = Find("demo");
+                SlotFile incoming = Second(set), expected = store.Current(incoming);
+                DateTime stamp = File.GetLastWriteTimeUtc(Current(Two));
+                Put(Current(Two), "second-alt");
+                File.SetLastWriteTimeUtc(Current(Two), stamp);
+                Unchanged(delegate { Reject(delegate { store.Restore(set, incoming, expected); }); });
+            });
+            Run("target disappears or appears after confirmation", delegate {
+                Put(Legacy("demo", A, Two), "rollback");
+                BackupSet set = Find("demo");
+                SlotFile incoming = Second(set), expected = store.Current(incoming);
+                File.Delete(Current(Two));
+                Unchanged(delegate { Reject(delegate { store.Restore(set, incoming, expected); }); });
+                expected = store.Current(incoming);
+                Check(expected == null, "target should be missing");
+                Put(Current(Two), "new cloud save");
+                Unchanged(delegate { Reject(delegate { store.Restore(set, incoming, expected); }); });
+            });
+            Run("auto-backup creation fails", delegate {
+                Put(Legacy("demo", A, Two), "rollback");
+                BackupSet set = Find("demo");
+                SlotFile incoming = Second(set), expected = store.Current(incoming);
+                string obstacle = Path.Combine(store.Home, "Auto");
+                Put(obstacle, "file prevents directory creation");
+                Unchanged(delegate { Reject(delegate { store.Restore(set, incoming, expected); }); });
+                Check(File.ReadAllText(obstacle) == "file prevents directory creation", "obstacle overwritten");
+            });
+            Run("reject slot objects selected for a different account", delegate {
+                Put(Legacy("both", A, Two), "backup A");
+                Put(Legacy("both", B, Two), "backup B");
+                var other = new SlotStore(root, B);
+                BackupSet set = Find("both");
+                SlotFile foreign = other.Slots(set).Single(), foreignLive = other.Live().Single();
+                SlotFile own = Second(set);
+                Unchanged(delegate {
+                    Reject(delegate { store.Backup(foreignLive, "wrong"); });
+                    Reject(delegate { store.Restore(set, foreign); });
+                    Reject(delegate { store.Restore(set, own, foreignLive); });
+                    Reject(delegate { other.Restore(set, own); });
+                });
+                Check(!store.Backups().Any(b => b.Kind != "Legacy"), "unexpected cross-account backup");
+            });
+            Run("Windows filename cleanup and deterministic rename collision", delegate {
+                Unchanged(delegate {
+                    const string invalid = "..\\/:*?\"<>|\r\n战前 .";
+                    BackupSet set = store.Backup(Second(), invalid);
+                    Check(set.Name.Contains("战前") && set.Name.IndexOfAny("\\/:*?\"<>|\r\n".ToCharArray()) < 0,
+                        "unsafe or missing backup label");
+                    string folder = Path.Combine(store.Home, "Manual");
+                    Check(Path.GetDirectoryName(set.Path) == folder, "escaped backup area");
+                    // Occupy the exact name before renaming, independent of clock resolution.
+                    string occupied = Path.Combine(folder, set.Name.Replace("战前", "战后"));
+                    string sentinel = Path.Combine(occupied, "keep.txt");
+                    Put(sentinel, "do not overwrite");
+                    set = store.Rename(set, "..\\战后:*");
+                    Check(set.Path != occupied && set.Name.Contains("战后") && Path.GetDirectoryName(set.Path) == folder,
+                        "rename failed to resolve collision");
+                    Check(File.ReadAllText(sentinel) == "do not overwrite" &&
+                        File.ReadAllText(FileOf(set)) == "second-new", "collision caused data loss");
+                });
+            });
+            Run("empty or exclusively locked target stays intact", delegate {
+                Put(Legacy("demo", A, Two), "rollback");
+                BackupSet set = Find("demo");
+                SlotFile incoming = Second(set);
+                Unchanged(delegate {
+                    using (File.Open(Current(Two), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                        Reject(delegate { store.Restore(set, incoming); });
+                });
+                Put(Current(Two), "");
+                Unchanged(delegate { Reject(delegate { store.Restore(set, incoming); }); });
+            });
+            Run("unexpected extra files block manual backup management", delegate {
+                BackupSet set = store.Backup(Second(), "original");
+                string extra = Path.Combine(set.Path, A, "personal-note.txt");
+                Put(extra, "keep");
+                Unchanged(delegate {
+                    Reject(delegate { store.Rename(set, "new"); });
+                    Reject(delegate { store.Remove(set); });
+                });
+                Check(File.ReadAllText(extra) == "keep", "unexpected extra file touched");
+            });
+            Run("lost manifest blocks a selected backup", delegate {
+                BackupSet set = store.Backup(Second(), "verified");
+                SlotFile incoming = Second(set);
+                File.Delete(Path.Combine(set.Path, "slot.txt"));
+                Unchanged(delegate { Reject(delegate { store.Restore(set, incoming); }); });
+            });
+            Run("embedded resources and the Windows executable entry point", delegate {
+                var exe = typeof(SlotStore).Assembly;
+                Check(exe.EntryPoint != null && exe.EntryPoint.Name == "Main", "entry point");
+                Check(exe.GetName().Version.ToString() == "1.9.0.0", "version");
+                Check(exe.GetReferencedAssemblies().All(x => x.Name == "mscorlib" ||
+                    x.Name == "System" || x.Name.StartsWith("System.", StringComparison.Ordinal)),
+                    "unexpected third party assembly");
+                string[] resources = new[] { "LICENSE", "open.wav", "wukong_bg.png", "wukong_monkey.png",
+                    "wukong_monkey_light.png", "wukong_title.png", "wukong_title_light.png",
+                    "wukong_title_en.png", "wukong_title_light_en.png", "logo_2.png", "logo_2_light.png",
+                    "wukong_heishenhua.png", "minimized_btn.png", "minimized_btn_light.png",
+                    "quit_btn.png", "quit_btn_light.png" };
+                foreach (string resource in resources)
+                    using (Stream bytes = exe.GetManifestResourceStream("SBR." + resource))
+                        Check(bytes != null && bytes.Length > 100, "missing " + resource);
+            });
+            Run("binary 3 MiB, Unicode path, two backups and no temporary residue", delegate {
+                string folder = Path.Combine(root, "测试 游戏", "b1", "Saved");
+                string target = Path.Combine(folder, "SaveGames", A, Two);
+                string first = Path.Combine(folder, "SaveGames", A, One);
+                Put(first, "first");
+                var large = new byte[3 * 1024 * 1024 + 37];
+                new Random(528).NextBytes(large);
+                File.WriteAllBytes(target, large);
+                var local = new SlotStore(folder, A);
+                var file = local.Live().Single(s => s.Name == Two);
+                var x = local.Backup(file, "黄风大圣 战前");
+                var y = local.Backup(file, "黄风大圣 战前");
+                Check(x.Path != y.Path && File.Exists(FileOf(x)) && File.Exists(FileOf(y)), "colliding saves");
+                Put(target, "changed");
+                var undo = local.Restore(x, local.Slots(x).Single());
+                Check(large.SequenceEqual(File.ReadAllBytes(target)), "binary changed");
+                Check(File.ReadAllText(FileOf(undo)) == "changed", "undo changed");
+                Check(File.ReadAllText(first) == "first", "other file changed");
+                Check(Directory.GetFileSystemEntries(Path.Combine(local.Home, "Work")).Length == 0, "unexpected residue");
+            });
+            Run("reject malformed account paths and preserve live data", delegate {
+                Unchanged(delegate {
+                    foreach (string bad in new [] { "..", ".", "../" + A, "..\\" + A, "a:b", "" })
+                        Reject(delegate { new SlotStore(root, bad); });
+                });
+            });
+            Run("time order uses the original backup timestamp, including collision suffixes", delegate {
+                string old = "old_2024-12-31_23-59-59", mid = "middle_2025-01-01_00-00-00";
+                string recent = "latest_2025-01-01_00-00-01 (2)";
+                foreach (var name in new[] { old, mid, recent }) Put(Legacy(name, A, Two), "archive");
+                // Force folder modification order to disagree with the embedded backup times.
+                Directory.SetLastWriteTime(Find(old).Path, new DateTime(2026, 4, 21, 10, 0, 0));
+                Directory.SetLastWriteTime(Find(recent).Path, new DateTime(2023, 4, 21, 10, 0, 0));
+                var catalog = store.Backups();
+                var newest = BackupList.Arrange(catalog, "", BackupOrder.Newest);
+                Check(newest.Select(b => b.Name).SequenceEqual(new[] { recent, mid, old }), "wrong newest-first order");
+                Check(BackupList.Time(newest[0]) == new DateTime(2025, 1, 1, 0, 0, 1), "collision time not parsed");
+                var oldest = BackupList.Arrange(catalog, "", BackupOrder.Oldest);
+                Check(oldest.Select(b => b.Name).SequenceEqual(new[] { old, mid, recent }), "wrong oldest-first order");
+            });
+            Run("missing and invalid timestamps fall back to folder modification time", delegate {
+                const string bad = "edited_2025-02-30_17-35-00", plain = "custom_name";
+                Put(Legacy(bad, A, Two), "a");
+                Put(Legacy(plain, A, Two), "b");
+                Directory.SetLastWriteTime(Find(bad).Path, new DateTime(2025, 5, 1, 12, 0, 0));
+                Directory.SetLastWriteTime(Find(plain).Path, new DateTime(2025, 5, 2, 12, 0, 0));
+                var rows = BackupList.Arrange(store.Backups(), "Legacy", BackupOrder.Oldest);
+                Check(rows.Count == 2 && rows[0].Name == bad, "invalid fallback order");
+                foreach (var row in rows)
+                    Check(BackupList.Time(row) == Directory.GetLastWriteTime(row.Path), "wrong fallback timestamp");
+                Check(BackupList.Title(rows[1]) == plain, "lost unstructured legacy name");
+            });
+            Run("natural numeric order for Chinese notes in both directions", delegate {
+                foreach (string note in new[] { "第10回", "第2回", "第1回" })
+                    Put(Legacy(note + "_2025-02-01_12-00-00", A, Two), note);
+                var catalog = store.Backups();
+                var up = BackupList.Arrange(catalog, "", BackupOrder.NameAscending);
+                Check(up.Select(BackupList.Title).SequenceEqual(new[] { "第1回", "第2回", "第10回" }),
+                    "name ascending did not sort numbers naturally");
+                var down = BackupList.Arrange(catalog, "", BackupOrder.NameDescending);
+                Check(down.Select(BackupList.Title).SequenceEqual(new[] { "第10回", "第2回", "第1回" }),
+                    "name descending did not sort numbers naturally");
+            });
+            Run("sort by note across slots and sources, keeping user underscores", delegate {
+                Unchanged(delegate {
+                    var first = store.Backup(store.Live().Single(s => s.Name == One), "C_战前");
+                    var second = store.Backup(Second(), "A_战前");
+                    Put(Legacy("B_战前_2024-01-02_12-34-56", A, Two), "legacy");
+                    var rows = BackupList.Arrange(store.Backups(), "", BackupOrder.NameAscending);
+                    Check(rows.Select(BackupList.Title).SequenceEqual(new[] { "A_战前", "B_战前", "C_战前" }),
+                        "slot number, source or timestamp interfered with name sorting");
+                    Check(rows.First().Path == second.Path && rows.Last().Path == first.Path, "wrong source mapped to row");
+                });
+            });
+            Run("rename changes name order but preserves the backup timestamp", delegate {
+                Unchanged(delegate {
+                    var item = store.Backup(Second(), "Zulu");
+                    store.Backup(Second(), "Bravo");
+                    DateTime stamp = BackupList.Time(item);
+                    var renamed = store.Rename(item, "Alpha");
+                    var rows = BackupList.Arrange(store.Backups(), "Manual", BackupOrder.NameAscending);
+                    Check(rows[0].Path == renamed.Path && BackupList.Title(rows[0]) == "Alpha", "stale name");
+                    Check(BackupList.Time(rows[0]) == stamp, "time changed on rename");
+                    Check(BackupList.FindIndex(rows, item.Path) == -1, "stale path is still selectable");
+                });
+            });
+            Run("source filters stay isolated in all four orders", delegate {
+                var manual = store.Backup(Second(), "manual");
+                Put(Legacy("legacy", A, Two), "earlier");
+                Put(Legacy("foreign", B, Two), "unrelated");
+                var original = Find("legacy");
+                var undo = RestoreSecond(original, "earlier", true);
+                var catalog = store.Backups();
+                Unchanged(delegate {
+                    foreach (BackupOrder order in Enum.GetValues(typeof(BackupOrder)))
+                    {
+                        Check(BackupList.Arrange(catalog, "", order).Count == 3, "missing or extra backup");
+                        foreach (var item in new[] { manual, original, undo })
+                        {
+                            var rows = BackupList.Arrange(catalog, item.Kind, order);
+                            Check(rows.Count == 1 && rows[0].Path == item.Path, "source filter drifted");
+                        }
+                    }
+                });
+            });
+            Run("identically named folders keep their identities across sorting and filtering", delegate {
+                var manual = store.Backup(Second(), "same");
+                Put(Legacy(manual.Name, A, Two), "different bytes");
+                var original = Find(manual.Name);
+                Check(manual.Path != original.Path, "bad identity fixture");
+                var catalog = store.Backups();
+                foreach (BackupOrder order in Enum.GetValues(typeof(BackupOrder)))
+                {
+                    var rows = BackupList.Arrange(catalog, "", order);
+                    int a = BackupList.FindIndex(rows, manual.Path), b = BackupList.FindIndex(rows, original.Path);
+                    Check(a >= 0 && b >= 0 && a != b && rows[a].Path == manual.Path && rows[b].Path == original.Path,
+                        "selection was matched by name instead of full path");
+                    var filtered = BackupList.Arrange(catalog, "Legacy", order);
+                    Check(BackupList.FindIndex(filtered, manual.Path) == -1, "unexpected selection after filtering");
+                }
+            });
+            Run("restore exactly the selected slot after resorting a legacy multi-slot backup", delegate {
+                string name = "Alpha_2024-09-10_09-00-00";
+                Put(Legacy(name, A, One), "unwanted first");
+                Put(Legacy(name, A, Two), "wanted second");
+                Put(Legacy("Zulu_2024-09-10_10-00-00", A, Two), "wrong backup");
+                var catalog = store.Backups();
+                var byTime = BackupList.Arrange(catalog, "", BackupOrder.Newest);
+                var selected = byTime[1];
+                Check(selected.Name == name, "initial selection");
+                var slot = Second(selected);
+                var byName = BackupList.Arrange(catalog, "", BackupOrder.NameAscending);
+                int index = BackupList.FindIndex(byName, selected.Path);
+                Check(index == 0, "reordered selection stayed at its old row");
+                string otherFiles = Snapshot(Current(Two));
+                var undo = store.Restore(byName[index], slot);
+                Check(File.ReadAllText(Current(Two)) == "wanted second" && otherFiles == Snapshot(Current(Two)),
+                    "resorting changed the restore target");
+                Check(undo != null && File.ReadAllText(FileOf(undo)) == "second-new", "undo backup lost");
+            });
+            Run("empty and single-row lists have safe selection behavior", delegate {
+                foreach (BackupOrder order in Enum.GetValues(typeof(BackupOrder)))
+                {
+                    var rows = BackupList.Arrange(store.Backups(), "Legacy", order);
+                    Check(rows.Count == 0 && BackupList.FindIndex(rows, "missing") == -1, "phantom row");
+                }
+                Put(Legacy("only", A, Two), "single");
+                var single = BackupList.Arrange(store.Backups(), "", BackupOrder.NameDescending);
+                Check(single.Count == 1 && BackupList.FindIndex(single, single[0].Path) == 0 &&
+                    BackupList.FindIndex(single, "missing") == -1, "unexpected single-row selection");
+            });
+            Run("clicking each sort header toggles direction and ignores the origin column", delegate {
+                var order = BackupList.Toggle(BackupOrder.Newest, 0);
+                Check(order == BackupOrder.NameAscending, "first name click");
+                order = BackupList.Toggle(order, 0);
+                Check(order == BackupOrder.NameDescending, "second name click");
+                Check(BackupList.Toggle(order, 2) == order, "origin click");
+                order = BackupList.Toggle(order, 1);
+                Check(order == BackupOrder.Newest, "first time click");
+                Check(BackupList.Toggle(order, 1) == BackupOrder.Oldest, "second time click");
+                Check(BackupList.Toggle(BackupOrder.Oldest, 1) == BackupOrder.Newest, "third time click");
+            });
+            Run("sort preferences round-trip and missing or invalid values default to newest", delegate {
+                foreach (BackupOrder order in Enum.GetValues(typeof(BackupOrder)))
+                    Check(BackupList.ParseOrder(order.ToString()) == order, "order round-trip");
+                foreach (var value in new string[] { null, "", "unknown", "77", "-1" })
+                    Check(BackupList.ParseOrder(value) == BackupOrder.Newest, "invalid setting");
+            });
+            Run("same-second duplicates sort by their numeric copy suffix in both directions", delegate {
+                const string name = "龙_2026-12-26_12-34-56";
+                foreach (string suffix in new string[] { " (2)", "", " (10)" })
+                    Put(Legacy(name + suffix, A, Two), "copy" + suffix);
+                var catalog = store.Backups();
+                var newer = BackupList.Arrange(catalog, "Legacy", BackupOrder.Newest);
+                var older = BackupList.Arrange(catalog, "Legacy", BackupOrder.Oldest);
+                Check(newer.Count == 3 && newer[0].Name == name + " (10)" &&
+                      newer[1].Name == name + " (2)" && newer[2].Name == name, "newest first");
+                Check(older.Count == 3 && older[0].Name == name &&
+                      older[1].Name == name + " (2)" && older[2].Name == name + " (10)", "oldest first");
+            });
+            Run("search matches a continuous Chinese substring inside the displayed name", delegate {
+                var wanted = store.Backup(Second(), "第三回_黄眉战前");
+                Put(Legacy("第三回_黄眉二阶段战前", A, Two), "separate words");
+                var rows = BackupList.Arrange(store.Backups(), "", BackupOrder.Newest, "黄眉战");
+                Check(rows.Count == 1 && rows[0].Path == wanted.Path, "Chinese substring mismatch");
+            });
+            Run("search trims query edges and ignores English case but preserves internal spaces", delegate {
+                Put(Legacy("Chapter 2_BoSs Fight", A, Two), "match");
+                Put(Legacy("Chapter 2_BoSsFight", A, Two), "different spacing");
+                var rows = BackupList.Arrange(store.Backups(), "", BackupOrder.Oldest, " \tOSS fI  ");
+                Check(rows.Count == 1 && rows[0].Name == "Chapter 2_BoSs Fight", "spacing or case mismatch");
+            });
+            Run("search treats regex punctuation and unmatched brackets literally", delegate {
+                Put(Legacy("沙门村[2].+ (A)", A, Two), "literal");
+                Put(Legacy("沙门村2abc", A, Two), "decoy");
+                var catalog = store.Backups();
+                foreach (string query in new[] { "[2].+", "[", ".+", "(A)" })
+                {
+                    var rows = BackupList.Arrange(catalog, "", BackupOrder.Newest, query);
+                    Check(rows.Count == 1 && rows[0].Name == "沙门村[2].+ (A)", "literal query " + query);
+                }
+            });
+            Run("search excludes generated metadata but preserves a user-entered legacy prefix", delegate {
+                var manual = store.Backup(Second(), "虎先锋");
+                Put(Legacy("第2档_虎先锋_2024-08-26_11-00-00", A, Two), "legacy");
+                var catalog = store.Backups();
+                var rows = BackupList.Arrange(catalog, "", BackupOrder.Newest, "第2档");
+                Check(rows.Count == 1 && rows[0].Kind == "Legacy", "slot prefix visibility");
+                foreach (var query in new[] { "2024-08-26", manual.Name.Substring(manual.Name.Length - 19), "单档", "原版" })
+                    Check(BackupList.Arrange(catalog, "", BackupOrder.Newest, query).Count == 0,
+                        "hidden metadata matched " + query);
+            });
+            Run("search includes the visible duplicate suffix after removing the timestamp", delegate {
+                const string name = "龙_2026-12-26_12-34-56";
+                foreach (string suffix in new[] { "", " (2)", " (20)" })
+                    Put(Legacy(name + suffix, A, Two), "copy" + suffix);
+                var rows = BackupList.Arrange(store.Backups(), "Legacy", BackupOrder.Newest, "龙 (2)");
+                Check(rows.Count == 1 && rows[0].Name == name + " (2)", "visible copy number not searchable");
+            });
+            Run("empty query restores all rows in the same order after a search with no results", delegate {
+                store.Backup(Second(), "手动");
+                Put(Legacy("第3回", A, Two), "three");
+                Put(Legacy("第11回", A, Two), "eleven");
+                var catalog = store.Backups();
+                foreach (BackupOrder order in Enum.GetValues(typeof(BackupOrder)))
+                {
+                    var original = BackupList.Arrange(catalog, "", order);
+                    var empty = BackupList.Arrange(catalog, "", order, "不存在");
+                    Check(original.Count == 3 && empty.Count == 0 &&
+                        BackupList.FindIndex(empty, original[0].Path) == -1, "stale search selection");
+                    foreach (string query in new string[] { null, "", " \t　" })
+                        Check(BackupList.Arrange(catalog, "", order, query).Select(s => s.Path)
+                            .SequenceEqual(original.Select(s => s.Path)), "clearing changed the row order or count");
+                }
+            });
+            Run("search combines source filtering with all four sort directions", delegate {
+                store.Backup(Second(), "第1回_战前");
+                Put(Legacy("第2回_战前_2024-08-21_10-00-00", A, Two), "two");
+                Put(Legacy("第10回_战前_2024-08-22_10-00-00", A, Two), "ten");
+                Put(Legacy("第6回_战前_2024-08-20_10-00-00", A, Two), "six");
+                Put(Legacy("第3回_战后_2024-08-23_10-00-00", A, Two), "unmatched");
+                var catalog = store.Backups();
+                foreach (BackupOrder order in Enum.GetValues(typeof(BackupOrder)))
+                {
+                    var rows = BackupList.Arrange(catalog, "Legacy", order, "战前");
+                    var expected = order == BackupOrder.NameAscending ? new[] { 2, 6, 10 } :
+                        order == BackupOrder.NameDescending ? new[] { 10, 6, 2 } :
+                        order == BackupOrder.Oldest ? new[] { 6, 2, 10 } : new[] { 10, 2, 6 };
+                    Check(rows.Select(BackupList.Title).SequenceEqual(expected.Select(n => "第" + n + "回_战前")),
+                        "source or order mismatch " + order);
+                }
+            });
+            Run("equal matching names from separate sources stay selectable by full path", delegate {
+                var manual = store.Backup(Second(), "盘丝洞");
+                const string name = "盘丝洞_2024-08-26_20-30-00";
+                Put(Legacy(name, A, Two), "legacy");
+                var legacy = Find(name);
+                var catalog = store.Backups();
+                var both = BackupList.Arrange(catalog, "", BackupOrder.NameAscending, "丝洞");
+                Check(both.Count == 2 && BackupList.FindIndex(both, manual.Path) >= 0 &&
+                    BackupList.FindIndex(both, legacy.Path) >= 0, "matching titles collapsed");
+                var filtered = BackupList.Arrange(catalog, "Manual", BackupOrder.NameAscending, "丝洞");
+                Check(filtered.Count == 1 && filtered[0].Path == manual.Path &&
+                    BackupList.FindIndex(filtered, legacy.Path) == -1, "hidden entry still selectable");
+            });
+            Run("renaming refreshes search results without changing live saves", delegate {
+                Unchanged(delegate {
+                    var original = store.Backup(Second(), "黄风岭");
+                    var renamed = store.Rename(original, "挟魂崖");
+                    var catalog = store.Backups();
+                    Check(BackupList.Arrange(catalog, "Manual", BackupOrder.Newest, "黄风").Count == 0, "stale title");
+                    var rows = BackupList.Arrange(catalog, "Manual", BackupOrder.Newest, "魂崖");
+                    Check(rows.Count == 1 && rows[0].Path == renamed.Path, "renamed item not found");
+                });
+            });
+            Run("search then restore only the requested slot in a matching multi-slot backup", delegate {
+                const string name = "小西天_寺门前_2024-09-03_11-00-00";
+                Put(Legacy(name, A, One), "unwanted first");
+                Put(Legacy(name, A, Two), "wanted second");
+                Put(Legacy(name, B, Two), "wrong account");
+                Put(Legacy("小西天_寺门后_2024-09-03_12-00-00", A, Two), "wrong backup");
+                var catalog = store.Backups();
+                var selected = BackupList.Arrange(catalog, "", BackupOrder.Newest)[1];
+                var filtered = BackupList.Arrange(catalog, "", BackupOrder.Newest, "门前");
+                Check(selected.Name == name && filtered.Count == 1 && BackupList.FindIndex(filtered, selected.Path) == 0,
+                    "filtered row does not identify the original backup");
+                RestoreSecond(filtered[0], "wanted second", true);
+            });
+            Console.WriteLine("{0} passed, {1} failed", passed, failed);
+            return failed == 0 ? 0 : 1;
+        }
+    }
+}
