@@ -150,8 +150,132 @@ namespace WuKong_Saved_Backup_Recover
             }
         }
 
+        // Use UTC offsets instead of sleeps so ordering does not depend on test speed.
+        static void SetSlotTimes(int oneMs, int twoMs, int threeMs)
+        {
+            var origin = new DateTime(2025, 8, 20, 12, 34, 56, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(Current(One), origin.AddMilliseconds(oneMs));
+            File.SetLastWriteTimeUtc(Current(Two), origin.AddMilliseconds(twoMs));
+            File.SetLastWriteTimeUtc(Current(Three), origin.AddMilliseconds(threeMs));
+        }
+
+        static void TestBackupSlotChoices()
+        {
+            const string ten = "ArchiveSaveFile.10.sav";
+            Run("backup picker marks slot 10 and sorts by descending save time", delegate {
+                SetSlotTimes(0, 2000, 4000);
+                Put(Current(ten), "tenth");
+                File.SetLastWriteTimeUtc(Current(ten), File.GetLastWriteTimeUtc(Current(Three)).AddSeconds(2));
+                bool complete;
+                var rows = BackupSlotChoice.Read(store, out complete);
+                Check(complete && rows.Select(r => r.File.Name).SequenceEqual(new[] { ten, Three, Two, One }),
+                    "picker did not sort by actual modification time");
+                Check(rows[0].IsCurrent && rows[0].Label == "第10档（当前）" && rows[1].Label == "第3档" &&
+                    !rows.Skip(1).Any(r => r.IsCurrent) && !rows.Any(r => r.IsTiedLatest), "wrong current label");
+                var text = rows[0].ToString();
+                Check(text.StartsWith(rows[0].Label, StringComparison.Ordinal) &&
+                    text.Contains(File.GetLastWriteTime(Current(ten)).ToString("yyyy-MM-dd HH:mm:ss")) &&
+                    text.Contains("KB"), "missing slot, local time or size");
+            });
+            Run("reopening the backup picker tracks a newer low-numbered slot in this account only", delegate {
+                SetSlotTimes(0, 2000, 4000);
+                bool complete;
+                var first = BackupSlotChoice.Read(store, out complete);
+                Check(complete && first[0].File.Name == Three && first[0].IsCurrent, "initial slot");
+                var next = File.GetLastWriteTimeUtc(Current(Three)).AddSeconds(10);
+                File.SetLastWriteTimeUtc(Current(One), next);
+                File.SetLastWriteTimeUtc(Path.Combine(live, B, Two), next.AddMinutes(1));
+                File.SetLastWriteTimeUtc(Current("ShareArchiveSaveFile.sav"), next.AddMinutes(2));
+                var rows = BackupSlotChoice.Read(store, out complete);
+                Check(complete && rows.Select(r => r.File.Name).SequenceEqual(new[] { One, Three, Two }) &&
+                    rows[0].Label == "第1档（当前）" && rows.Single(r => r.IsCurrent).File.Name == One,
+                    "stale or unrelated file selected");
+            });
+            Run("backup picker compares sub-second timestamps before formatting them", delegate {
+                SetSlotTimes(100, 900, 500);
+                bool complete;
+                var rows = BackupSlotChoice.Read(store, out complete);
+                Check(complete && rows.Select(r => r.File.Name).SequenceEqual(new[] { Two, Three, One }) &&
+                    rows.Single(r => r.IsCurrent).File.Name == Two && !rows.Any(r => r.IsTiedLatest),
+                    "formatted second used instead of exact timestamp");
+            });
+            Run("tied newest slots are labeled together and ordered numerically", delegate {
+                SetSlotTimes(0, 2000, 0);
+                Put(Current(ten), "tenth");
+                File.SetLastWriteTimeUtc(Current(ten), File.GetLastWriteTimeUtc(Current(Two)));
+                bool complete;
+                var rows = BackupSlotChoice.Read(store, out complete);
+                Check(complete && rows.Select(r => r.File.Name).SequenceEqual(new[] { Two, ten, One, Three }),
+                    "unstable order for equal timestamps");
+                Check(!rows.Any(r => r.IsCurrent) && rows.Where(r => r.IsTiedLatest).Select(r => r.Label)
+                    .SequenceEqual(new[] { "第2档（并列最新）", "第10档（并列最新）" }) &&
+                    rows[2].Label == "第1档" && rows[3].Label == "第3档", "wrong tie marking");
+            });
+            Run("a single valid slot keeps its number and receives the current label", delegate {
+                File.Delete(Current(One));
+                File.Delete(Current(Three));
+                bool complete;
+                var row = BackupSlotChoice.Read(store, out complete).Single();
+                Check(complete && row.File.Name == Two && row.IsCurrent && !row.IsTiedLatest &&
+                    row.Label == "第2档（当前）", "single slot mislabeled");
+            });
+            Run("an account without numbered saves has no current slot", delegate {
+                foreach (string name in new[] { One, Two, Three }) File.Delete(Current(name));
+                bool complete;
+                var rows = BackupSlotChoice.Read(store, out complete);
+                Check(!complete && rows.Count == 0, "phantom current slot");
+            });
+            Run("an unreadable slot suppresses the current label without hiding valid saves", delegate {
+                SetSlotTimes(0, 2000, 4000);
+                Put(Current(Three), "");
+                bool complete;
+                var rows = BackupSlotChoice.Read(store, out complete);
+                Check(!complete && rows.Select(r => r.File.Name).SequenceEqual(new[] { Two, One }) &&
+                    rows.All(r => !r.IsCurrent && !r.IsTiedLatest) && rows[0].Label == "第2档",
+                    "incomplete account incorrectly marked");
+            });
+            Run("duplicate slot numbers suppress current and tied-latest marks", delegate {
+                SetSlotTimes(0, 2000, 0);
+                string duplicate = Current("ArchiveSaveFile.02.sav");
+                Put(duplicate, "duplicate");
+                File.SetLastWriteTimeUtc(duplicate, File.GetLastWriteTimeUtc(Current(Two)));
+                bool complete;
+                var rows = BackupSlotChoice.Read(store, out complete);
+                Check(!complete && rows.Count == 4 && rows.All(r => !r.IsCurrent && !r.IsTiedLatest),
+                    "ambiguous slot numbers were marked");
+            });
+            Run("choosing an older row backs up only that row, not the newest file", delegate {
+                SetSlotTimes(2000, 0, 4000);
+                bool complete;
+                var rows = BackupSlotChoice.Read(store, out complete);
+                Check(complete && rows[0].IsCurrent && rows[2].File.Name == Two, "wrong backup choice");
+                Unchanged(delegate {
+                    var manual = store.Backup(rows[2].File, "older");
+                    Check(store.Slots(manual).Single().Name == Two &&
+                        File.ReadAllText(FileOf(manual)) == "second-new" && manual.Name.StartsWith("第2档_older_"),
+                        "backup used list position as slot number");
+                });
+            });
+            Run("current labels are confined to the backup picker and leave full restore order unchanged", delegate {
+                SetSlotTimes(0, 4000, 2000);
+                bool complete;
+                var rows = BackupSlotChoice.Read(store, out complete);
+                Check(complete && rows[0].IsCurrent && rows[0].File.Name == Two, "latest not shown");
+                var manual = store.Backup(rows[0].File, "manual");
+                Check(manual.Name.StartsWith("第2档_manual_") && !rows[0].File.ToString().Contains("当前"),
+                    "current label leaked into a filename or common slot display");
+                var group = store.BackupAll(rows.Select(r => r.File).ToList(), "all");
+                var restored = store.Slots(group);
+                Check(restored.Select(f => f.Name).SequenceEqual(new[] { One, Two, Three }) &&
+                    store.Live().Select(f => f.Name).SequenceEqual(new[] { One, Two, Three }) &&
+                    restored.All(f => !f.ToString().Contains("当前") && !f.ToString().Contains("并列最新")),
+                    "picker sorting or labels affected other lists");
+            });
+        }
+
         static int Main()
         {
+            TestBackupSlotChoices();
             Run("live slots only", delegate {
                 Check(store.Live().Select(f => f.Name).OrderBy(x => x).SequenceEqual(
                     new[] { One, Two, Three }), "incorrect slot filter");
@@ -1312,7 +1436,7 @@ namespace WuKong_Saved_Backup_Recover
             Run("embedded resources and the Windows executable entry point", delegate {
                 var exe = typeof(SlotStore).Assembly;
                 Check(exe.EntryPoint != null && exe.EntryPoint.Name == "Main", "entry point");
-                Check(exe.GetName().Version.ToString() == "1.9.0.0", "version");
+                Check(exe.GetName().Version.ToString() == "1.10.0.0", "version");
                 Check(exe.GetReferencedAssemblies().All(x => x.Name == "mscorlib" ||
                     x.Name == "System" || x.Name.StartsWith("System.", StringComparison.Ordinal)),
                     "unexpected third party assembly");
