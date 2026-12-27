@@ -4,16 +4,26 @@ Windows 桌面工具，可以单独备份和还原一个游戏档位，也可以
 
 **还原时保留其他档位。** 例如，你有第 1、2、3 档，想重打第 2 档的某个首领。打开之前的备份，选第 2 档还原即可。即使备份里有多个档位，也不用手动删除文件。第 1、3 档的当前进度会保留。
 
-[下载 v1.9](https://github.com/fzdaihb/wukong-saved-enhanced/releases/tag/v1.9) · [版本说明](RELEASE.md) · [使用手册](docs/Guide.txt) · [更新记录](CHANGELOG.md) · [版权说明](NOTICE.md)
+[下载 v1.10](https://github.com/fzdaihb/wukong-saved-enhanced/releases/tag/v1.10) · [版本说明](RELEASE.md) · [使用手册](docs/Guide.txt) · [更新记录](CHANGELOG.md) · [版权说明](NOTICE.md)
 
 ## 下载与升级
 
 | 文件 | 用途 |
 | --- | --- |
-| [WukongSingle.exe](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.9/WukongSingle.exe) | Windows 单文件程序，双击运行 |
-| [WukongSingle-1.9.zip](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.9/WukongSingle-1.9.zip) | 含程序、完整源码、使用说明、测试记录及许可文件 |
+| [WukongSingle.exe](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.10/WukongSingle.exe) | Windows 单文件程序，双击运行 |
+| [WukongSingle-1.10.zip](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.10/WukongSingle-1.10.zip) | 含程序、完整源码、使用说明、测试记录及许可文件 |
 
-运行需要 Windows 和 .NET Framework 4.x。程序未做数字签名，可对照 [SHA-256 校验值](SHA256SUMS.txt) 检查文件。升级时先关闭旧版工具，再运行新版。沿用增强版已有配置、备份目录和快捷键，v1.8 的备份无需转换。
+运行需要 Windows 和 .NET Framework 4.x。程序未做数字签名，可对照 [SHA-256 校验值](SHA256SUMS.txt) 检查文件。升级时先关闭旧版工具，再运行新版。沿用增强版已有配置、备份目录和快捷键，v1.8、v1.9 的备份无需转换。
+
+## v1.10 · 快速找到当前档位
+
+每次按 **Ctrl+F11** 打开备份窗口，工具都会重新读取当前账号的编号存档，按文件修改时间从新到旧排列。假如第 10 档最新，窗口上方和下拉列表第一项都会显示 **第10档（当前）**。
+
+- 有多个档位时，仍由你选择要备份的档位。「全部档位」保留在列表末尾。排序不会改变档号。
+- 如果多个档位的修改时间完全相同且并列最新，相关档位会标为「并列最新」，按档号从小到大排列。
+- 如果编号重复或有存档无法读取，工具会提示核对，并保留可读档位供你选择。
+
+> 「当前」根据文件修改时间推断。还原旧档、手动复制或云同步可能影响时间，备份前请核对档号。
 
 ## 第一次使用
 
@@ -24,7 +34,7 @@ Windows 桌面工具，可以单独备份和还原一个游戏档位，也可以
 
 还原只处理当前账号下选中的 `ArchiveSaveFile.数字.sav`。选择「全部档位」时，程序按原编号写回这份备份中包含的档位，保留其余档位、共享数据和设置。每个将被覆盖的档位都会先生成一份「还原前」副本。
 
-## v1.9 新增批量清理
+## 批量清理还原前的自动备份
 
 按 **Ctrl+F12**，在「备份分类」中选择「还原前（可撤销覆盖）」。
 
@@ -56,7 +66,7 @@ Source\BuildAndTest.cmd
 
 脚本编译 Windows Forms 程序并运行回归测试，输出位于 `Source\bin\Release\WukongSingle.exe`。也可查看 [C# 工程](Source/WuKongSavedBackupRecover.csproj) 和 [测试源码](Source/Tests/Regression.cs)。
 
-v1.9 已在 Linux / Mono 下使用模拟存档通过 117 项回归测试。另用 v1.8 生成 200 份模拟自动备份，分两批删除并核对保留项。Windows 桌面交互、真实游戏和云同步尚未实测。详见[验证记录](docs/Verification.txt)。
+在 Linux / Mono 下使用模拟存档通过 127 项回归测试，包含新增的 10 项档位排序与选择测试。另用 v1.9 生成一份单档和一份含 10 个档位的备份，已在 v1.10 验证读取、还原及覆盖前自动备份。尚未在 Windows 桌面、实际游戏或云同步环境中实测。详见[验证记录](docs/Verification.txt)。
 
 ## 来源与许可
 
