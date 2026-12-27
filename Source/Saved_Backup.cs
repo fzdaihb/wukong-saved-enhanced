@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
+using System.Linq;
 
 namespace WuKong_Saved_Backup_Recover
 {
@@ -29,33 +30,60 @@ namespace WuKong_Saved_Backup_Recover
         {
             try
             {
-                var slots = store.Live();
-                foreach (var slot in slots) slotPicker.Items.Add(slot);
-                if (slots.Count > 0 && !store.IsFullLiveList(slots))
+                bool complete;
+                var choices = BackupSlotChoice.Read(store, out complete);
+                foreach (var choice in choices)
                 {
-                    label_Explanation.Text = "有档位不可读、重复或已变化。可单独备份可读档位，\r\n或等游戏保存结束后重新打开窗口。";
-                    slotPicker.SelectedIndex = -1;
+                    slotPicker.Items.Add(choice);
+                    int width = TextRenderer.MeasureText(choice.ToString(), slotPicker.Font).Width
+                        + SystemInformation.VerticalScrollBarWidth + 12;
+                    if (width > slotPicker.DropDownWidth) slotPicker.DropDownWidth = width;
                 }
-                else if (slots.Count > 1)
-                {
-                    slotPicker.Items.Add(new AllSlotsChoice(slots));
-                    slotPicker.SelectedIndex = -1;
-                    label_Explanation.Text = "等游戏保存完成后再备份。可选择单个档位，\r\n也可在列表末尾选择“全部档位”。";
-                }
-                else if (slots.Count == 1) slotPicker.SelectedIndex = 0;
-                else
+
+                if (choices.Count == 0)
                     label_Explanation.Text = "未找到可读的编号存档。请确认账号和路径，或等游戏保存完成后再试。";
+                else if (!complete)
+                {
+                    label_Explanation.Text = "档位不完整，无法判断当前档。可单独备份可读档位，\r\n或等游戏保存结束后重新打开窗口。";
+                    slotPicker.SelectedIndex = -1;
+                }
+                else
+                {
+                    string hint = choices[0].IsCurrent
+                        ? choices[0].Label + "　按存档修改时间判断"
+                        : "多个档位的修改时间并列最新，请核对档号。";
+                    if (choices.Count > 1)
+                    {
+                        slotPicker.Items.Add(new AllSlotsChoice(choices.Select(c => c.File).ToList()));
+                        slotPicker.SelectedIndex = -1;
+                        label_Explanation.Text = hint + "\r\n保存完成后可选单个档位，或在末尾选“全部档位”。";
+                    }
+                    else
+                    {
+                        slotPicker.SelectedIndex = 0;
+                        label_Explanation.Text = hint + "\r\n只有一个可用档位，已选中。请等游戏保存完成。";
+                    }
+                }
                 textBox_keyword_TextChanged(null, EventArgs.Empty);
                 ActiveControl = slotPicker.SelectedIndex == 0 ? (Control)textBox_keyword : slotPicker;
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "存档读取失败"); Close(); }
         }
 
+        SlotFile SelectedSlot
+        {
+            get
+            {
+                var choice = slotPicker.SelectedItem as BackupSlotChoice;
+                return choice == null ? null : choice.File;
+            }
+        }
+
         private void button_ok_Click(object sender, EventArgs e)
         {
             var batch = slotPicker.SelectedItem as AllSlotsChoice;
             if (batch != null) { BackupAll(batch); return; }
-            var slot = slotPicker.SelectedItem as SlotFile;
+            var slot = SelectedSlot;
             if (slot == null) return;
             try
             {
@@ -102,7 +130,7 @@ namespace WuKong_Saved_Backup_Recover
 
         private void textBox_keyword_TextChanged(object sender, EventArgs e)
         {
-            var slot = slotPicker.SelectedItem as SlotFile;
+            var slot = SelectedSlot;
             var batch = slotPicker.SelectedItem as AllSlotsChoice;
             button_ok.Enabled = slot != null || batch != null;
             button_ok.Text = batch == null ? "确认(Confirm)" : "备份全部档位";

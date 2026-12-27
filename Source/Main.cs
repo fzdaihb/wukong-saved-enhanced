@@ -46,7 +46,7 @@ namespace WuKong_Saved_Backup_Recover
         //判断变量声明
         private bool bool_ConfigStatus = false; //配置文件或游戏存档路径状态
 
-        const string str_SoftwareVersion = "1.9";
+        const string str_SoftwareVersion = "1.10";
         BackupOrder backupOrder = BackupOrder.Newest;
 
         //事件：窗体加载
@@ -87,7 +87,7 @@ namespace WuKong_Saved_Backup_Recover
             toolTip_info.SetToolTip(pictureBox_Btn_Quit, "退出");
             toolTip_info.SetToolTip(pictureBox_Btn_Minimized, "最小化");
             // Only the two application shortcuts are used. No third-party input hook.
-            label_SBR_version.Text = "单档增强版 1.9  •  基于 v1.2";
+            label_SBR_version.Text = "单档增强版 1.10  •  基于 v1.2";
             checkedListBox_SBR_Default_SaveUser.ItemCheck += AccountChecked;
             SetAvailability(false);
             if (!LoadOptions(ConfigPath))
