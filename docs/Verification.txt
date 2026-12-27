@@ -1,4 +1,4 @@
-﻿单档增强版 1.9　源码与验证记录
+﻿单档增强版 1.10　源码与验证记录
 2026-12-27
 增强版修改者  老戴  ·  fzdaihb@163.com
 
@@ -7,14 +7,22 @@
 原文件 Saved_Recover.cs 的 Git blob 为 966e232edf96dc0c08c2fb67996b0c516915a483。
 原项目采用 BSD 3-Clause 许可，保留作者声明和许可全文，见 LICENSE.txt、Source/LICENSE 及程序“关于本工具”窗口。
 
+1.10 版调整
+
+• 备份窗口原来按档号排列。本版每次打开时按所选账号下编号存档的修改时间降序排列。最新的一档显示“（当前）”，窗口顶部同步提示。
+• 多个档位并列最新时，均标为“（并列最新）”。若列表不完整或档号重复，则保留可读档位并提示核对，不猜测当前档。
+• 新增 BackupSlotChoice.cs，显示文字与实际档位对象绑定。保存时仍使用所选档位的原始文件。修改仅应用于备份选择器，保持 Ctrl+F12 还原列表的顺序和已有的单档、多档格式。
+• 多档情况下仍需自行选择，每次只备份所选内容。“全部档位”继续位于可选列表末尾。
+• 更新主界面版本、关于本工具、编译清单及用户说明，新增 10 项回归测试。
+
+以下为历史版本记录，以 1.10 版操作说明为准。
+
 1.9 版调整
 
 • 在“还原前”分类增加复选框、全选、取消全选、勾选计数和批量删除。保留原先的单份还原、移除及永久删除操作。
 • 全选仅针对当前账号和当前搜索结果。排序保留勾选，修改搜索词或切换分类清空勾选。列表获得焦点时 Ctrl+A 全选、Esc 取消全选。
 • 批量操作仅使用勾选项。先核对副本归属、路径及内容，再显示明细和一次性确认。默认取消，确认后永久删除。执行前重新校验，跳过已变动或无法安全处理的记录，结束时报告结果。
 • 相关逻辑见 AutoDelete.cs、AutoDeleteView.cs、SlotStore.cs 及 Saved_Recover 相关文件。同步编译清单，增加 12 项回归测试。沿用 1.8 版存档和备份格式、窗口入口及原快捷键。
-
-以下为历史版本记录，以 1.9 版操作说明为准。
 
 1.8 版调整
 
@@ -97,26 +105,37 @@ https://github.com/flibitijibibo/MonoKickstart/tree/02b1b80e61c1be2341133cb7e178
 
 验证范围
 
-测试程序引用本次交付的 WukongSingle.exe，直接执行其单档与多档备份、还原、管理、搜索及排序代码。117 组测试均已通过。
+测试程序引用本次交付的 WukongSingle.exe，直接执行其单档与多档备份、还原、管理、搜索、排序及备份档位选择代码。127 组测试均已通过。
 故障测试包含备份中断、档位增减、临时文件同名冲突、校验记录不符、覆盖后外部程序改写、待写入文件损坏、回退副本损坏及新增和覆盖混合时的后期失败。测试使用模拟存档数据。
 另用 10,000 个模拟备份名称进行 240 次内存筛选检查，覆盖连续输入、无匹配、清空、合并分类、底层来源过滤和四种排序。
-这项附加检查不计入 117 组回归测试，也不涉及 Windows 界面渲染。可在生成的 EXE 旁单独编译并运行 Tests/SearchScale.cs，引用 WukongSingle.exe、System 和 System.Core。
-另用 V1.8 程序创建 200 份模拟自动副本。V1.9 先删除其中 67 份不相邻的副本，再删除其余 133 份。核对两个账号的现有存档、同名手动备份及另一个账号的备份，文件内容均无变化。随后成功还原 V1.8 多档备份并验证新生成的两份覆盖前副本。
+这项附加检查不计入 127 组回归测试，也不涉及 Windows 界面渲染。可在生成的 EXE 旁单独编译并运行 Tests/SearchScale.cs，引用 WukongSingle.exe、System 和 System.Core。
+另用 V1.9 的 EXE 生成模拟的 10 档整组备份及一份单档备份。V1.10 首先将第 10 档标为当前，选中最旧的第 1 档后确认只备份第 1 档。修改第 2 档后重新读取，第 2 档成为当前。随后分别还原旧版单档和十档备份并验证覆盖前副本。该检查使用模拟文件，未运行游戏。
 另行逐字节核对了 18 份嵌入资源。以下列出程序集信息和测试日志。
 无 Windows 桌面或游戏安装环境，未验证 Windows 交互、仅更改英文大小写的 Windows 专用改名分支、真实游戏载入、全屏快捷键、云同步及 Windows 本机构建脚本。
 不同编译器生成的文件可能具有不同的 SHA-256 值。
 
-WukongSingle, Version=1.9.0.0, Culture=neutral, PublicKeyToken=null
+WukongSingle, Version=1.10.0.0, Culture=neutral, PublicKeyToken=null
 Runtime: v4.0.30319; MSIL; Entry: WuKong_Saved_Backup_Recover.Program
 System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
 System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
-mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
 System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a
-System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
 System.Xml, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
 System.Xml.Linq, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
 Verified all 18 manifest resources
+PASS About, version, author, modifier, title screen, shortcuts, order, tie, license
 
+PASS backup picker marks slot 10 and sorts by descending save time
+PASS reopening the backup picker tracks a newer low-numbered slot in this account only
+PASS backup picker compares sub-second timestamps before formatting them
+PASS tied newest slots are labeled together and ordered numerically
+PASS a single valid slot keeps its number and receives the current label
+PASS an account without numbered saves has no current slot
+PASS an unreadable slot suppresses the current label without hiding valid saves
+PASS duplicate slot numbers suppress current and tied-latest marks
+PASS choosing an older row backs up only that row, not the newest file
+PASS current labels are confined to the backup picker and leave full restore order unchanged
 PASS live slots only
 PASS manual backup -> restore -> undo
 PASS back up all numbered slots as one verified manual set for just this account
@@ -234,13 +253,11 @@ PASS search combines source filtering with all four sort directions
 PASS equal matching names from separate sources stay selectable by full path
 PASS renaming refreshes search results without changing live saves
 PASS search then restore only the requested slot in a matching multi-slot backup
-117 passed, 0 failed
+127 passed, 0 failed
 
 补充检查
-PASS V1.8 created 200 undo records, two same-titled manual backups and another account's backups.
-PASS V1.9 removed 67 non-contiguous automatic backups then all 133 remaining; checked original bytes of both live accounts, manual backups and foreign backups.
-PASS V1.9 restored the V1.8 multi-slot group and verified both new automatic backups.
+PASS V1.9 created a ten-slot backup and a single-slot backup for slot 2.
+PASS V1.10 initial list: 第10档（当前） / 第9档 / 第8档 / 第7档 / 第6档 / 第5档 / 第4档 / 第3档 / 第2档 / 第1档
+PASS V1.10 selected slot 1 only; refreshed list: 第2档（当前） / 第10档 / 第9档 / 第8档 / 第7档 / 第6档 / 第5档 / 第4档 / 第3档 / 第1档
+PASS V1.10 restored both V1.9 backups; checked slot 2 undo and all ten full-restore undo records.
 PASS 240 ordered filter checks on 10000 simulated backup titles, with incremental input, no matches, clearing, merged manual category, original filters and four orders (in memory, no GUI).
-PASS exclusively locked target leaves current game data unchanged
-PASS after handle release, same process and same store restore only the selected slot and preserve undo
-PASS About text, modifier credit, contact address, original attribution and full license
