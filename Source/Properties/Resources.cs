@@ -59,11 +59,12 @@ namespace WuKong_Saved_Backup_Recover.Properties
             get
             {
                 using (var text = new StreamReader(Resource("LICENSE")))
-                    return "《黑神话：悟空》存档工具 · 单档增强版 1.9\r\n"
+                    return "《黑神话：悟空》存档工具 · 单档增强版 1.10\r\n"
                         + "基于 ZJHCOFI 的开源版本 v1.2 独立修改，非原作者发布。\r\n"
                         + "https://github.com/ZJHCOFI/wukong-saved\r\n"
                         + ModifierCredit + "\r\n\r\n"
                         + "Ctrl+F11  选择单个档位，或将当前账号的全部编号存档备份为一份。\r\n"
+                        + "备份时按修改时间从新到旧排列，最新档位标为“当前”。并列最新时请核对档号。\r\n"
                         + "Ctrl+F12  选择一个档位，或选择“全部档位”还原当前账号在本备份中的全部编号存档。\r\n"
                         + "在“搜索名称”中输入部分文字即可筛选，点击“清空”可恢复当前分类的列表。\r\n"
                         + "点击“备份名称”或“备份时间”表头可排序，再次点击可反向排列。\r\n"
