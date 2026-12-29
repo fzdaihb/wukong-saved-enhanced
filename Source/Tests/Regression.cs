@@ -273,9 +273,707 @@ namespace WuKong_Saved_Backup_Recover
             });
         }
 
+        static void TestRouteOrder()
+        {
+            Run("route matches all 142 PDF positions and 54 spirit entries", delegate {
+                // Independent reference order. The two identical Erlang titles need a place for the second visit.
+                string[] titles = (
+                    "二郎显圣真君|牯护院|广智|幽魂|灵虚子|波里个浪|广谋|白衣秀士|金池长老|黑风大王|" +
+                    "狼刺客|黑熊精|浪里个波|地狼|鼠弩手|沙国王＋沙二郎|石双双|石母|石中人|骨悚然|" +
+                    "石先锋|石敢当|鼠司空|百目真人|沙大郎|疾蝠|虎先锋|狸侍长|黄袍员外|“虎先锋”|" +
+                    "蝜蝂|小骊龙|赤髯龙|鼠禁卫|虎伥|疯虎|黄风大圣|赤尻马猴（一）|巡山鬼|亢金龙|" +
+                    "魔将·莲眼|鼠都尉|夜叉奴|菇男|戒刀僧|魔将·妙音|隼居士|赤尻马猴（二）|亢金星君|青背龙|" +
+                    "无量蝠|辰龙|寅虎|赤发鬼|不白（一）|不白（二）|浪里个浪|老人参精|不能|鸦香客|" +
+                    "翠笠武师|魔将·妄相|魔将·劫波|海上僧|泥塑金刚|不空|不净|黄眉（一）|赤尻马猴（三）|黄眉（二）|" +
+                    "二姐|幽灯鬼|怪茧|黑手道人（一）|虫校尉|琴螂仙|蝎太子|傀蛛士|百足虫|右手虫|" +
+                    "小黄龙|儡蜱士|波里个波|猪八戒（一）|猪八戒（二）|蜻蜓精|紫蛛儿|虫总兵|蛇捕头|王灵官（初遇）|" +
+                    "蘑女|黑手道人（二）|青冉冉|毒敌大王|蛇司药|靡道人|晦月魔君|百眼魔君|皓斧力士|褐铁战车|" +
+                    "石父|黑脸鬼|灰铜战车|急如火＋快如风|鳖宝|燧统领|损坏的五行战车|地罗刹|雾里云＋云里雾|火焰山土地|" +
+                    "阴阳鱼|红银战车|九叶灵芝精|兴烘掀·掀烘兴|燧先锋|火灵元母|赤金战车|波浪浪|兴烘掀＋掀烘兴|牯都督|" +
+                    "璧水金睛兽|红孩儿|夜叉王|王灵官（决战）|跳浪蛟|毒统领（一）|毒统领（二）|金甲犀|浪波波|步云鹿|" +
+                    "毒统领（三）|毒统领（四）|水木兽|凤翅将军|碧臂螂|石子|大石敢当|梅山二郎显圣真君|四大天王|二郎神|" +
+                    "石猿|大圣残躯").Split('|');
+                int[] spirits = {
+                    4, 6, 7, 11, 14, 15, 16, 17, 20, 23, 24, 26, 28, 34, 35, 36, 39, 43,
+                    44, 45, 47, 51, 54, 56, 58, 59, 60, 65, 66, 67, 72, 75, 76, 77, 78, 79,
+                    82, 86, 88, 89, 91, 93, 95, 101, 102, 105, 106, 108, 109, 113, 114, 115, 116, 120
+                };
+                Check(titles.Length == 142 && spirits.Length == 54, "incomplete route fixture");
+                for (int i = 0; i < titles.Length; i++)
+                    Check(RouteOrder.Rank(titles[i]) == i + 1, "wrong route position for " + titles[i]);
+                foreach (int rank in spirits)
+                    Check(RouteOrder.Rank("精魄_" + titles[rank - 1]) == rank, "wrong spirit position " + rank);
+            });
+            Run("decorated notes distinguish overlaps, repeat encounters and unknown names", delegate {
+                Check(RouteOrder.Rank("第二回_石敢当_战前") == 22 &&
+                    RouteOrder.Rank("第六回_大石敢当_战前") == 137, "shorter name masked longer name");
+                Check(RouteOrder.Rank("赤尻马猴（二）战前") == 48 &&
+                    RouteOrder.Rank("精魄不白") == 56 &&
+                    RouteOrder.Rank("梅山二郎显圣真君") == 138, "ambiguous encounter");
+                Check(RouteOrder.Rank("日常练习") == Int32.MaxValue &&
+                    RouteOrder.Rank("第2档_2025-01-01") == Int32.MaxValue, "unknown title assigned a rank");
+            });
+            Run("route recognizes alternate names, paired opponents, visits and common separators", delegate {
+                Check(RouteOrder.Rank("大头") == 4 && RouteOrder.Rank("波波浪浪") == 6 &&
+                    RouteOrder.Rank("波浪浪") == 118 && RouteOrder.Rank("斗笠和尚") == 61 &&
+                    RouteOrder.Rank("蝎驸马") == 77, "alias");
+                Check(RouteOrder.Rank("沙二郎") == 16 && RouteOrder.Rank("沙国王") == 16 &&
+                    RouteOrder.Rank("快如风") == 104 && RouteOrder.Rank("雾里云") == 109 &&
+                    RouteOrder.Rank("云里雾") == 109 && RouteOrder.Rank("多闻天王") == 139, "duo");
+                Check(RouteOrder.Rank("魔将 - 莲眼") == 41 && RouteOrder.Rank("魔将妙音") == 46 &&
+                    RouteOrder.Rank("毒统领_４") == 132 && RouteOrder.Rank("毒统领③") == 131 &&
+                    RouteOrder.Rank("见鹿林右侧毒统领") == 132 &&
+                    RouteOrder.Rank("第2次黑手道人") == 92 && RouteOrder.Rank("再战猪八戒") == 85 &&
+                    RouteOrder.Rank("不白（一）精魄路线") == 55 && RouteOrder.Rank("王灵官_花果山") == 124 &&
+                    RouteOrder.Rank("斯哈里国虎先锋") == 30 && RouteOrder.Rank("虎先锋_卧虎寺") == 27 &&
+                    RouteOrder.Rank("兴烘掀 + 掀烘兴") == 119 && RouteOrder.Rank("兴烘掀·掀烘兴+备份") == 114,
+                    "location, punctuation or visit");
+                Check(RouteOrder.Rank("不能删除这个存档") == Int32.MaxValue &&
+                    RouteOrder.Rank("精魄·不能") == 59 && RouteOrder.Rank("大石敢当战前_石敢当复习") == 137 &&
+                    RouteOrder.Rank("第2回黄眉") == 68 && RouteOrder.Rank("黄眉2026年") == 68,
+                    "incidental words, multiple names or dates");
+            });
+            Run("route groups real slots numerically and inserts unmatched titles into the timeline", delegate {
+                const string ten = "ArchiveSaveFile.10.sav";
+                Put(Legacy("牯护院_2023-07-01_13-00-00", A, ten), "tenth");
+                Put(Legacy("第10档_广智_2023-01-01_00-00-00", A, Two), "misleading prefix");
+                Put(Legacy("第10档_广智_2023-01-01_00-00-00", B, One), "unrelated");
+                Put(Legacy("精魄_幽魂_2024-09-23_12-01-00", A, Two), "spirit");
+                Put(Legacy("自由练习A_2022-01-01_00-00-00", A, Two), "older unknown");
+                Put(Legacy("自由练习B_2023-06-01_00-00-00", A, Two), "newer unknown");
+                store.Backup(Second(), "灵虚子战前");
+                store.Backup(store.Live().Single(f => f.Name == One), "大圣残躯");
+                var catalog = store.Backups();
+                string before = TreeSnapshot(root, null);
+                var rows = BackupList.Arrange(catalog, "User", BackupOrder.Route);
+                Check(rows.Select(BackupList.Title).SequenceEqual(new[] {
+                    "大圣残躯", "自由练习A", "第10档_广智", "自由练习B", "精魄_幽魂", "灵虚子战前", "牯护院"
+                }), "incorrect group, route or fallback order");
+                Check(before == TreeSnapshot(root, null), "listing modified files");
+            });
+            Run("route uses backup time, then copy number for the same encounter", delegate {
+                const string earlier = "A_广智战前_2024-10-15_09-00-00";
+                const string later = "B_广智战后_2024-10-15_10-00-00";
+                foreach (string name in new[] { earlier, later + " (2)", later, later + " (10)" })
+                    Put(Legacy(name, A, Two), "copy");
+                Directory.SetLastWriteTime(Find(earlier).Path, new DateTime(2030, 10, 15));
+                var catalog = store.Backups();
+                var rows = BackupList.Arrange(catalog, "User", BackupOrder.Route, "广智");
+                Check(rows.Select(s => s.Name).SequenceEqual(new[] { earlier, later, later + " (2)", later + " (10)" }),
+                    "same encounter was sorted by name, directory time or text suffix");
+            });
+            Run("spirit saves stay chronological across midnight and after skill or nickname search", delegate {
+                string[] names = {
+                    "幽魂精魄_2025-12-31_23-59-59", "大头_2026-01-01_00-00-00", "幽魂精魄_2026-01-01_00-00-01"
+                };
+                foreach (string n in names.Reverse()) Put(Legacy(n, A, Two), n);
+                var catalog = store.Backups();
+                foreach (string q in new[] { "", "蓝大头", "幽魂", "禅击" })
+                {
+                    var filtered = BackupList.Arrange(catalog, "User", BackupOrder.Route, q);
+                    Check(filtered.Select(x => x.Name).SequenceEqual(names), "incorrect spirit order for " + q);
+                }
+                var chosen = BackupList.Arrange(catalog, "User", BackupOrder.Route, "蓝大头");
+                RestoreSecond(chosen[0], names[0], true);
+                RestoreSecond(chosen[2], names[2], true);
+            });
+            Run("repeated visits to a named boss remain separate and each visit is chronological", delegate {
+                string[] names = { "黑手道人（一）_2026-03-01_10-00-00", "黑手道人（一）_2026-03-01_12-00-00",
+                    "黑手道人（二）_2026-03-01_08-00-00", "黑手道人（二）_2026-03-01_11-00-00" };
+                foreach (string n in names.Reverse()) Put(Legacy(n, A, Two), n);
+                var rows = BackupList.Arrange(store.Backups(), "", BackupOrder.Route);
+                Check(rows.Select(b => b.Name).SequenceEqual(names), "different visits merged");
+            });
+            Run("a spirit with missing or invalid timestamps uses folder times inside the encounter", delegate {
+                string[] names = { "狼刺客精魄甲", "狼刺客精魄乙_2026-01-02_12-00-00", "狼刺客精魄丙_2026-01-40_12-00-00" };
+                foreach (string n in names.Reverse()) Put(Legacy(n, A, Two), n);
+                Directory.SetLastWriteTime(Find(names[0]).Path, new DateTime(2026,1,1));
+                Directory.SetLastWriteTime(Find(names[1]).Path, new DateTime(2026,1,8));
+                Directory.SetLastWriteTime(Find(names[2]).Path, new DateTime(2026,1,3));
+                var rows = BackupList.Arrange(store.Backups(), "Legacy", BackupOrder.Route);
+                Check(rows.Select(b => b.Name).SequenceEqual(names), "fallback priority or direction");
+            });
+            Run("unmatched notes interleave repeated multi-slot encounters without migrating to another group", delegate {
+                string[] names = { "广智_2026-02-01_09-00-00", "村口_2026-02-01_09-00-00",
+                    "林间_2026-02-01_10-00-00", "广智_2026-02-01_11-00-00", "幽魂_2026-02-01_12-00-00",
+                    "补给_2026-02-01_12-30-00", "幽魂_2026-02-01_13-00-00" };
+                foreach (string n in names.Reverse()) foreach (string f in new[]{ One, Two }) Put(Legacy(n, A, f), n);
+                Put(Legacy("广智_2026-02-01_14-00-00", A, Two), "single");
+                var rows = BackupList.Arrange(store.Backups(), "User", BackupOrder.Route);
+                Check(rows[0].Name.EndsWith("14-00-00", StringComparison.Ordinal) &&
+                    rows.Skip(1).Select(x => x.Name).SequenceEqual(names), "bad block or slot order");
+            });
+            Run("several unmatched rows fill consecutive gaps in the same boss with unchanged paths", delegate {
+                string[] names = { "广智战前_2026-01-01_09-00-00", "探路甲_2026-01-01_09-03-00",
+                    "探路乙_2026-01-01_09-05-00", "广智重试_2026-01-01_09-10-00",
+                    "上香_2026-01-01_09-11-00", "广智战后_2026-01-01_09-12-00" };
+                foreach (string n in names.Reverse()) Put(Legacy(n, A, Two), n);
+                var all = store.Backups();
+                string snapshot = TreeSnapshot(root, null);
+                var rows = BackupList.Arrange(all, "User", BackupOrder.Route);
+                Check(rows.Select(x=>x.Name).SequenceEqual(names), "wrong gap or time");
+                Check(rows.All(x=>all.Contains(x)) && snapshot==TreeSnapshot(root,null), "sort altered files or paths");
+                var filtered = BackupList.Arrange(all, "User", BackupOrder.Route, "探路");
+                Check(filtered.SequenceEqual(rows.Skip(1).Take(2)), "filter changed order");
+                RestoreSecond(filtered[1],names[2],true);
+            });
+            Run("a midnight gap between a spirit and its alias survives search, clear and restore", delegate {
+                string[] names = { "幽魂精魄_2025-12-31_23-59-59", "夜间散步_2026-01-01_00-00-00",
+                    "大头_2026-01-01_00-00-01" };
+                foreach (string n in names.Reverse()) Put(Legacy(n, A, Two), n);
+                var all = store.Backups();
+                var rows = BackupList.Arrange(all, "User", BackupOrder.Route);
+                Check(rows.Select(x=>x.Name).SequenceEqual(names), "spirit gap");
+                foreach (string term in new[]{"蓝大头","幽魂","禅击"})
+                    Check(BackupList.Arrange(all,"User",BackupOrder.Route,term).SequenceEqual(new[]{rows[0],rows[2]}), "alias scope");
+                var cleared = BackupList.Arrange(all,"User",BackupOrder.Route,"");
+                Check(cleared.SequenceEqual(rows) && BackupList.FindIndex(cleared,rows[1].Path)==1, "lost selection");
+                RestoreSecond(cleared[1],names[1],true);
+            });
+            Run("matching timestamps put all known duplicates before unknown duplicate numbers", delegate {
+                const string a="虎先锋_2026-01-01_10-00-00", b="练习_2026-01-01_10-00-00";
+                string[] names={a,a+" (2)",a+" (10)",b,b+" (2)",b+" (10)",
+                    "虎先锋_2026-01-01_10-00-01","补给_2026-01-01_10-00-01"};
+                foreach(string n in names.Reverse()) Put(Legacy(n,A,Two),n);
+                Check(BackupList.Arrange(store.Backups(),"",BackupOrder.Route).Select(x=>x.Name).SequenceEqual(names),"tie");
+            });
+            Run("an undated legacy folder fits between spirit copies by folder time", delegate {
+                string[] names={"狼刺客_2026-01-01_23-59-59","草丛探索","狼刺客精魄_2026-01-02_00-00-01"};
+                foreach (string n in names) Put(Legacy(n,A,Two),n);
+                Directory.SetLastWriteTime(Find(names[1]).Path,new DateTime(2026,1,2));
+                Check(BackupList.Arrange(store.Backups(),"Legacy",BackupOrder.Route).Select(x=>x.Name).SequenceEqual(names),"directory fallback");
+            });
+            Run("a unique same-boss gap takes priority over a different out-of-order encounter", delegate {
+                string[] names={"广智_2026-01-01_09-00-00","返程_2026-01-01_10-30-00","广智_2026-01-01_11-00-00",
+                    "幽魂_2026-01-01_10-00-00","小憩_2026-01-01_11-30-00"};
+                foreach(string n in names.Reverse()) Put(Legacy(n,A,Two),n);
+                Check(BackupList.Arrange(store.Backups(),"",BackupOrder.Route).Select(x=>x.Name).SequenceEqual(names),"gap priority or fallback");
+            });
+            Run("overlapping intervals use the furthest active encounter and never duplicate a row", delegate {
+                string[] names={"广智_2026-02-01_09-00-00","广智_2026-02-01_12-00-00",
+                    "幽魂_2026-02-01_10-00-00","山路探索_2026-02-01_10-30-00","幽魂_2026-02-01_11-00-00",
+                    "返回营地_2026-02-01_13-00-00"};
+                foreach(string n in names.Reverse()) Put(Legacy(n,A,Two),n);
+                var rows=BackupList.Arrange(store.Backups(),"",BackupOrder.Route);
+                Check(rows.Select(x=>x.Name).SequenceEqual(names) && rows.Distinct().Count()==names.Length,"overlap resolution");
+            });
+            Run("renaming into and out of a spirit gap retains the original backup time and contents", delegate {
+                string[] names={"狼刺客_2026-02-01_09-00-00","灵虚子_2026-02-01_10-00-00","狼刺客_2026-02-01_11-00-00"};
+                foreach(string n in names) Put(Legacy(n,A,Two),n);
+                var before=Find(names[1]);
+                var renamed=store.Rename(before,"临时练习");
+                var rows=BackupList.Arrange(store.Backups(),"User",BackupOrder.Route);
+                Check(rows[1].Path==renamed.Path && BackupList.Time(renamed)==BackupList.Time(before),"rename into gap");
+                var after=store.Rename(renamed,"灵虚子");
+                rows=BackupList.Arrange(store.Backups(),"User",BackupOrder.Route);
+                Check(rows[0].Path==after.Path && rows.Count==3,"rename out of gap");
+                RestoreSecond(rows[0],names[1],true);
+            });
+            Run("other sort modes retain their direction for repeated identical boss titles", delegate {
+                string early = "虎先锋_2025-01-01_08-00-00", late = "虎先锋_2025-01-01_09-00-00";
+                foreach (string n in new[]{ late, early }) Put(Legacy(n, A, Two), n);
+                var all = store.Backups();
+                foreach (BackupOrder mode in Enum.GetValues(typeof(BackupOrder)))
+                {
+                    bool ascending = mode == BackupOrder.Route || mode == BackupOrder.Manual || mode == BackupOrder.Oldest;
+                    var rows = BackupList.Arrange(all, "User", mode, "虎哥");
+                    Check(rows.Select(x => x.Name).SequenceEqual(ascending ? new[]{early, late} : new[]{late, early}),
+                        "unexpected time direction " + mode);
+                }
+            });
+            Run("route keeps multi-slot groups distinct even when their summaries match", delegate {
+                const string first = "大圣残躯", second = "广智", third = "幽魂";
+                foreach (string name in new[] { first, second, third })
+                {
+                    foreach (string file in new[] { One, Two, Three, "ArchiveSaveFile.4.sav" })
+                        Put(Legacy(name, A, file), name);
+                    Put(Legacy(name, A, name == third ? "ArchiveSaveFile.10.sav" : "ArchiveSaveFile.5.sav"), name);
+                }
+                Put(Legacy("单档", A, Three), "single");
+                Put(Legacy("牯护院", A, "UserSettingSaveGame.sav"), "unusable");
+                var rows = BackupList.Arrange(store.Backups(), "User", BackupOrder.Route);
+                Check(rows.Select(s => s.Name).SequenceEqual(new[] { "单档", second, first, third, "牯护院" }),
+                    "slot groups interleaved, missing or duplicated");
+                Check(rows[1].SlotLabel == rows[3].SlotLabel, "expected an identical summary for this fixture");
+            });
+            Run("renaming and filtering in route order preserve the chosen restore target", delegate {
+                var backup = store.Backup(Second(), "灵虚子战前");
+                Put(Legacy("幽魂战前_2024-10-03_11-20-30", A, Two), "wanted second");
+                Put(Legacy("牯护院战后", A, Two), "hidden");
+                var initial = BackupList.Arrange(store.Backups(), "User", BackupOrder.Route, "战前");
+                Check(initial.Count == 2 && initial[0].Kind == "Legacy", "initial route order");
+                var chosen = initial[0];
+                var renamed = store.Rename(backup, "广智战前");
+                var filtered = BackupList.Arrange(store.Backups(), "User", BackupOrder.Route, "战前");
+                int index = BackupList.FindIndex(filtered, chosen.Path);
+                Check(filtered.Count == 2 && index == 1 && filtered[0].Path == renamed.Path, "stale route after rename");
+                RestoreSecond(filtered[index], "wanted second", true);
+            });
+        }
+
         static int Main()
         {
             TestBackupSlotChoices();
+            TestRouteOrder();
+            Run("path finder keeps the field blank when no game Saved folder exists and creates nothing", delegate {
+                string game = Path.Combine(root, "Games", "BlackMythWukong");
+                Directory.CreateDirectory(Path.Combine(game, "b1"));
+                string before = TreeSnapshot(root, null);
+                Check(GamePaths.Find("", game, new[] { game }, new string[0]) == String.Empty,
+                    "must not preselect the install root, b1 or an invented folder");
+                Check(before == TreeSnapshot(root, null), "discovery wrote to the game tree");
+            });
+            Run("a file named Saved is not a directory", delegate {
+                string game = Path.Combine(root, "BlackMythWukong");
+                string file = Path.Combine(game, "b1", "Saved");
+                Put(file, "keep me");
+                Check(GamePaths.Find(file, game, new[] { game }, new string[0]) == String.Empty &&
+                    File.ReadAllText(file) == "keep me", "accepted or changed a file");
+            });
+            Run("an existing empty Saved folder is preselected even before a first save", delegate {
+                string game = Path.Combine(root, "测试 游戏", "BlackMythWukong");
+                string savedPath = Path.Combine(game, "b1", "Saved");
+                Directory.CreateDirectory(savedPath);
+                Check(GamePaths.Find("", "", new[] { game }, new string[0]) == savedPath,
+                    "SaveGames and accounts are not prerequisites for preselection");
+                Check(!Directory.EnumerateFileSystemEntries(savedPath).Any(), "finder populated Saved");
+            });
+            Run("preferred standard location is normalized and retained over a second installed copy", delegate {
+                string game = Path.Combine(root, "我的游戏", "BlackMythWukong");
+                string b1 = Path.Combine(game, "b1"), savedPath = Path.Combine(b1, "Saved");
+                string saves = Path.Combine(savedPath, "SaveGames");
+                string other = Path.Combine(root, "Other", "BlackMythWukong");
+                Put(Path.Combine(saves, A, One), "chosen");
+                Put(Path.Combine(other, "b1", "Saved", "SaveGames", B, Two), "other");
+                foreach (string path in new[] { game, b1, savedPath, saves })
+                    Check(GamePaths.Find(path, other, new[] { other }, new string[0]) == savedPath,
+                        "lost existing preference " + path);
+            });
+            Run("opening the picker again redetects moved and removed installations", delegate {
+                string game = Path.Combine(root, "A", "BlackMythWukong");
+                string old = Path.Combine(game, "b1", "Saved");
+                string next = Path.Combine(root, "B", "BlackMythWukong");
+                string moved = Path.Combine(next, "b1", "Saved");
+                Directory.CreateDirectory(old);
+                Directory.CreateDirectory(Path.GetDirectoryName(next));
+                string[] installs = { game, next };
+                Check(GamePaths.Find(old, "", installs, new string[0]) == old, "first location");
+                Directory.Move(game, next);
+                Check(GamePaths.Find(old, "", installs, new string[0]) == moved, "stale location was reused");
+                Directory.Delete(moved);
+                Check(GamePaths.Find(moved, "", installs, new string[0]) == String.Empty,
+                    "a removed directory remained preselected");
+            });
+            Run("a portable tool can find a game next to it or above its own subfolder", delegate {
+                string parent = Path.Combine(root, "Portable");
+                string game = Path.Combine(parent, "BlackMythWukong");
+                string savedPath = Path.Combine(game, "b1", "Saved");
+                string nested = Path.Combine(game, "tools", "存档工具", "bin");
+                Directory.CreateDirectory(savedPath);
+                Directory.CreateDirectory(nested);
+                foreach (string tool in new[] { parent, game, nested })
+                    Check(GamePaths.Find("", tool, new string[0], new string[0]) == savedPath,
+                        "missed portable layout " + tool);
+            });
+            Run("Steam default library resolves to Saved and not to SaveGames or an account", delegate {
+                string steam = Path.Combine(root, "Steam");
+                string savedPath = Path.Combine(steam, "steamapps", "common", "BlackMythWukong", "b1", "Saved");
+                Put(Path.Combine(savedPath, "SaveGames", A, Two), "current");
+                Check(GamePaths.Find("", "", new string[0], new[] { steam }) == savedPath, "wrong Steam level");
+            });
+            Run("modern Steam libraries prefer the populated game folder over a leftover empty copy", delegate {
+                string steam = Path.Combine(root, "Steam"), lib = Path.Combine(root, "自定义 库");
+                string stale = Path.Combine(steam, "steamapps", "common", "BlackMythWukong", "b1", "Saved");
+                string savedPath = Path.Combine(lib, "steamapps", "common", "BlackMythWukong", "b1", "Saved");
+                Directory.CreateDirectory(stale);
+                Put(Path.Combine(savedPath, "SaveGames", B, One), "active");
+                Put(Path.Combine(steam, "steamapps", "libraryfolders.vdf"),
+                    "\"libraryfolders\"\r\n{\r\n\t\"0\"\r\n\t{\r\n\t\t\"path\"\t\"" +
+                    steam.Replace("\\", "\\\\") + "\"\r\n\t}\r\n\t\"1\"\r\n\t{\r\n\t\t\"path\"\t\"" +
+                    lib.Replace("\\", "\\\\") + "\"\r\n\t\t\"apps\"\r\n\t\t{\r\n\t\t\t\"2358720\"\t\"12345\"\r\n\t\t}\r\n\t}\r\n}");
+                string before = TreeSnapshot(root, null);
+                Check(GamePaths.Find("", "", new string[0], new[] { steam }) == savedPath, "missed active library");
+                Check(before == TreeSnapshot(root, null), "Steam detection modified data");
+            });
+            Run("legacy numbered Steam library entries work without an app manifest", delegate {
+                string steam = Path.Combine(root, "Steam"), lib = Path.Combine(root, "Other Library");
+                string savedPath = Path.Combine(lib, "steamapps", "common", "BlackMythWukong", "b1", "Saved");
+                Directory.CreateDirectory(savedPath);
+                Put(Path.Combine(steam, "steamapps", "libraryfolders.vdf"),
+                    "\"LibraryFolders\"\n{\n\t\"1\"\t\t\"" + lib.Replace("\\", "\\\\") + "\"\n}");
+                Check(GamePaths.Find("", "", new string[0], new[] { steam }) == savedPath, "old VDF layout");
+            });
+            Run("the game's Steam manifest resolves a customized install directory", delegate {
+                string steam = Path.Combine(root, "Steam");
+                string apps = Path.Combine(steam, "steamapps");
+                string savedPath = Path.Combine(apps, "common", "Wukong Custom", "b1", "Saved");
+                Put(Path.Combine(savedPath, "SaveGames", A, Two), "game");
+                Put(Path.Combine(apps, "appmanifest_2358720.acf"),
+                    "\"AppState\"\n{\n\t\"appid\"\t\"2358720\"\n\t\"installdir\"\t\"Wukong Custom\"\n}");
+                Check(GamePaths.Find("", "", new string[0], new[] { steam }) == savedPath, "manifest install path");
+            });
+            Run("path selection accepts empty Saved without creating an account and refreshes after first save", delegate {
+                string game = Path.Combine(root,"游戏目录","BlackMythWukong");
+                string savedPath=Path.Combine(game,"b1","Saved");
+                Directory.CreateDirectory(savedPath);
+                Check(GamePaths.Default(savedPath)==savedPath && GamePaths.Accounts(savedPath).Length==0,"empty folder");
+                string saves=Path.Combine(savedPath,"SaveGames");
+                Check(!Directory.Exists(saves),"wrote SaveGames");
+                Directory.CreateDirectory(saves);
+                Check(GamePaths.ResolveSelection(saves)==savedPath && GamePaths.Accounts(savedPath).Length==0,"empty account list");
+                Put(Path.Combine(saves,B,One),"second"); Put(Path.Combine(saves,A,One),"first");
+                Check(GamePaths.Accounts(savedPath).SequenceEqual(new[]{A,B}),"did not refresh account list");
+            });
+            Run("missing folder, stale path and relative paths never default to a working directory", delegate {
+                Check(GamePaths.Find(null,null,null,null)=="" && GamePaths.Accounts("").Length==0,"null inputs");
+                Check(GamePaths.ResolveSelection(".")=="" && GamePaths.ResolveSelection("Saved")=="","relative path");
+                Check(GamePaths.Find(Path.Combine(root,"missing"),"",null,null)=="","stale folder");
+                Check(GamePaths.Find(@"\\host\share\BlackMythWukong\b1\Saved","",null,null)=="","UNC path");
+            });
+            Run("custom save roots continue to work and the chooser prefers a detected game", delegate {
+                string path=Path.Combine(root,"OtherRoot");
+                Put(Path.Combine(path,"SaveGames",A,One),"data");
+                Check(GamePaths.ResolveSelection(path)==path,"custom root");
+                Check(GamePaths.Find(path,null,null,null)=="","unrelated custom path offered as an install");
+                Check(GamePaths.ResolveSelection(Path.Combine(path,"SaveGames"))==path,"custom SaveGames");
+                string installed=Path.Combine(root,"alt","BlackMythWukong");
+                string savedPath=Path.Combine(installed,"b1","Saved");
+                Directory.CreateDirectory(savedPath);
+                Check(GamePaths.Find(path,null,new[]{installed},null)==savedPath,"wrong initial selection");
+            });
+            Run("a broken Steam manifest cannot select another game or escape its library", delegate {
+                string steam=Path.Combine(root,"Steam");
+                string apps=Path.Combine(steam,"steamapps");
+                Directory.CreateDirectory(Path.Combine(apps,"unrelated","b1","Saved"));
+                Directory.CreateDirectory(Path.Combine(apps,"common","OtherGame","b1","Saved"));
+                Put(Path.Combine(apps,"appmanifest_2358720.acf"),"\"installdir\" \"../unrelated\"");
+                Put(Path.Combine(apps,"appmanifest_1234.acf"),"\"installdir\" \"OtherGame\"");
+                Put(Path.Combine(apps,"libraryfolders.vdf"),"\"path\" \"unterminated");
+                Check(GamePaths.Find("","",null,new[]{steam})=="","wrong game path");
+            });
+            Run("a library in the older config location works with an app list and inline fields", delegate {
+                string steam=Path.Combine(root,"Steam"), lib=Path.Combine(root,"其他 库");
+                string savedPath=Path.Combine(lib,"steamapps","common","BlackMythWukong","b1","Saved");
+                Directory.CreateDirectory(savedPath);
+                string jsonPath=lib.Replace("\\","\\\\");
+                Put(Path.Combine(steam,"config","libraryfolders.vdf"),"\"libraryfolders\" { \"1\" { \"path\" \""+jsonPath+"\" \"apps\" { \"2358720\" \"100\" } } }");
+                Check(GamePaths.Find("","",null,new[]{steam})==savedPath,"config libraries");
+            });
+
+            Run("manual ordering starts from the route and survives successive moves and a fresh catalog", delegate {
+                string[] names = { "广智", "幽魂", "灵虚子", "广谋" };
+                foreach (string name in names.Reverse()) Put(Legacy(name, A, Two), name);
+                string data = Path.Combine(root, "OrderData");
+                var order = new ManualOrder(store, data);
+                var all = store.Backups();
+                Check(!order.HasSavedOrder && order.Arrange(all, "", "").SequenceEqual(
+                    BackupList.Arrange(all, "", BackupOrder.Route)), "unexpected initial order");
+                string files = TreeSnapshot(Path.Combine(root, "SBR_SaveGamesBackup"), null);
+                Unchanged(delegate {
+                    order.Move(all, "", "", 3, 0);
+                    order.Move(all, "", "", 1, 3);
+                });
+                var reopened = new ManualOrder(new SlotStore(root, A), data);
+                Check(reopened.HasSavedOrder && File.Exists(reopened.FilePath), "order not persisted");
+                Check(reopened.Arrange(store.Backups().AsEnumerable().Reverse(), "", "").Select(x => x.Name)
+                    .SequenceEqual(new[] { "广谋", "幽魂", "灵虚子", "广智" }), "wrong order after restart");
+                Check(files == TreeSnapshot(Path.Combine(root, "SBR_SaveGamesBackup"), null), "backup files changed");
+            });
+            Run("manual ordering distinguishes identical names in separate sources and restores by path", delegate {
+                var manual = store.Backup(Second(), "幽魂精魄");
+                Put(Legacy(manual.Name, A, Two), "legacy bytes");
+                string data = Path.Combine(root, "OrderData");
+                var order = new ManualOrder(store, data);
+                var all = store.Backups();
+                var expected = order.Arrange(all, "User", "").Select(x => x.Path).Reverse().ToArray();
+                order.Move(all, "User", "", 1, 0);
+                var rows = new ManualOrder(store, data).Arrange(store.Backups(), "User", "蓝大头");
+                Check(rows.Count == 2 && rows.Select(x => x.Path).SequenceEqual(expected), "same name collision");
+                RestoreSecond(rows[0], rows[0].Kind == "Legacy" ? "legacy bytes" : "second-new", true);
+                RestoreSecond(rows[1], rows[1].Kind == "Legacy" ? "legacy bytes" : "second-new", true);
+            });
+            Run("manual moves in alias results preserve the positions of all hidden rows", delegate {
+                string[] names = { "幽魂_2026-01-01_09-00-00", "山路_2026-01-01_09-15-00",
+                    "幽魂_2026-01-01_09-30-00", "休息_2026-01-01_09-45-00", "幽魂_2026-01-01_10-00-00" };
+                foreach (string name in names) Put(Legacy(name, A, Two), name);
+                string data = Path.Combine(root, "OrderData");
+                new ManualOrder(store, data).Move(store.Backups(), "User", "蓝大头", 2, 0);
+                var reopened = new ManualOrder(store, data);
+                var all = store.Backups();
+                Check(reopened.Arrange(all, "", "").Select(x => x.Name).SequenceEqual(
+                    new[] { names[4], names[1], names[0], names[3], names[2] }), "filtered movement displaced hidden rows");
+                Check(reopened.Arrange(all, "User", "禅击").Select(x => x.Name).SequenceEqual(
+                    new[] { names[4], names[0], names[2] }), "alias search lost the saved order");
+            });
+            Run("reordering automatic copies does not move hidden manual backups or change their data", delegate {
+                AutoCopies(3);
+                store.Backup(Second(), "幽魂");
+                string data = Path.Combine(root, "OrderData");
+                var order = new ManualOrder(store, data);
+                var all = store.Backups();
+                var before = order.Arrange(all, "", "");
+                var automatic = before.Where(x => x.Kind == "Auto").ToList();
+                var expected = new Queue<BackupSet>(new[] { automatic[1], automatic[2], automatic[0] });
+                var paths = before.Select(x => x.Kind == "Auto" ? expected.Dequeue().Path : x.Path).ToArray();
+                string files = TreeSnapshot(store.Home, null);
+                order.Move(all, "Auto", "", 0, 2);
+                var reopened = new ManualOrder(store, data);
+                Check(reopened.Arrange(store.Backups(), "", "").Select(x => x.Path).SequenceEqual(paths), "category leakage");
+                Check(files == TreeSnapshot(store.Home, null), "reordering touched backup contents");
+            });
+            Run("manual ranking tolerates new and removed backups without resurrecting entries", delegate {
+                foreach (string name in new[] { "广智", "幽魂", "灵虚子" }) Put(Legacy(name, A, Two), name);
+                string data = Path.Combine(root, "OrderData");
+                new ManualOrder(store, data).Move(store.Backups(), "", "", 2, 0);
+                Put(Legacy("广谋", A, Two), "new");
+                store.Remove(Find("幽魂"));
+                var rows = new ManualOrder(store, data).Arrange(store.Backups(), "", "");
+                Check(rows.Count == 3 && rows.Count(x => x.Name == "广谋") == 1 &&
+                    rows.Where(x => x.Name != "广谋").Select(x => x.Name).SequenceEqual(new[] { "灵虚子", "广智" }),
+                    "survivor order or new backup lost");
+            });
+            Run("renaming an already moved multi-slot backup preserves its rank and chosen restore slot", delegate {
+                var group = Pair("广智");
+                Put(Legacy("幽魂", A, Two), "other backup");
+                string data = Path.Combine(root, "OrderData");
+                var order = new ManualOrder(store, data);
+                order.Move(store.Backups(), "", "", 1, 0);
+                var changed = store.Rename(group, "大圣残躯");
+                order.Rename(group, changed);
+                var rows = new ManualOrder(store, data).Arrange(store.Backups(), "", "");
+                Check(rows.Count == 2 && rows[0].Path == changed.Path && rows[1].Name == "幽魂", "renamed group lost rank");
+                RestoreSecond(rows[0], "old two", true);
+            });
+            Run("manual orders are scoped by account and by game root", delegate {
+                string data = Path.Combine(root, "OrderData"), otherRoot = Path.Combine(root, "OtherSaved");
+                Put(Path.Combine(otherRoot, "SaveGames", A, Two), "other live");
+                foreach (string name in new[] { "广智", "幽魂" })
+                {
+                    Put(Legacy(name, A, Two), name);
+                    Put(Legacy(name, B, Two), name);
+                    Put(Path.Combine(otherRoot, "SBR_SaveGamesBackup", name, A, Two), name);
+                }
+                new ManualOrder(store, data).Move(store.Backups(), "", "", 1, 0);
+                foreach (var alt in new[] { new SlotStore(root, B), new SlotStore(otherRoot, A) })
+                {
+                    var other = new ManualOrder(alt, data);
+                    Check(!other.HasSavedOrder && other.Arrange(alt.Backups(), "", "").First().Name == "广智", "order leaked");
+                    other.Move(alt.Backups(), "", "", 1, 0);
+                    other.Reset();
+                }
+                Check(new ManualOrder(store, data).Arrange(store.Backups(), "", "").First().Name == "幽魂", "cross-scope reset");
+            });
+            Run("switching sort modes leaves the manual list intact and explicit reset restores route order", delegate {
+                foreach (string name in new[] { "广智", "幽魂", "灵虚子" }) Put(Legacy(name, A, Two), name);
+                string data = Path.Combine(root, "OrderData");
+                var order = new ManualOrder(store, data);
+                var all = store.Backups();
+                var route = BackupList.Arrange(all, "", BackupOrder.Route);
+                order.Move(all, "", "", 0, 2);
+                BackupList.Arrange(all, "", BackupOrder.NameDescending);
+                Check(BackupList.Arrange(all, "", BackupOrder.Route).SequenceEqual(route), "route changed");
+                var reopened = new ManualOrder(store, data);
+                Check(reopened.Arrange(all, "", "").Last().Path == route[0].Path, "manual sort lost");
+                Unchanged(delegate { reopened.Reset(); });
+                var reset = new ManualOrder(store, data);
+                Check(!reset.HasSavedOrder && reset.Arrange(all, "", "").SequenceEqual(route), "reset failed");
+            });
+            Run("out of range and same-row manual moves preserve the last successful order", delegate {
+                foreach (string name in new[] { "广智", "幽魂" }) Put(Legacy(name, A, Two), name);
+                string data = Path.Combine(root, "OrderData");
+                var order = new ManualOrder(store, data);
+                var all = store.Backups();
+                order.Move(all, "", "", 1, 0);
+                order.Move(all, "", "", 1, 1);
+                Reject(delegate { order.Move(all, "", "", -1, 1); });
+                Reject(delegate { order.Move(all, "", "", 0, 2); });
+                Reject(delegate { order.Move(all, "User", "蓝大头", 0, 1); });
+                Check(new ManualOrder(store, data).Arrange(all, "", "").Select(x => x.Name)
+                    .SequenceEqual(new[] { "幽魂", "广智" }), "saved order changed after invalid move");
+            });
+            Run("a damaged manual order cannot silently overwrite the saved list or game files", delegate {
+                foreach (string name in new[] { "广智", "幽魂" }) Put(Legacy(name, A, Two), name);
+                string data = Path.Combine(root, "OrderData");
+                var order = new ManualOrder(store, data);
+                order.Move(store.Backups(), "", "", 1, 0);
+                File.WriteAllText(order.FilePath, "truncated-order");
+                string before = TreeSnapshot(root, null);
+                Reject(delegate { new ManualOrder(store, data); });
+                Check(TreeSnapshot(root, null) == before && store.Backups().Count == 2, "damaged order modified files");
+            });
+            Run("manual drag indices place rows above or below every target including both edges", delegate {
+                for (int n = 1; n <= 20; n++)
+                for (int from = 0; from < n; from++)
+                for (int target = 0; target < n; target++)
+                foreach (bool after in new[] {false,true})
+                {
+                    var ids = Enumerable.Range(0,n).ToList();
+                    ids.Remove(from);
+                    int expected = from == target ? from : ids.IndexOf(target) + (after ? 1 : 0);
+                    Check(ManualOrder.DropIndex(from,target,after) == expected, "drag offset");
+                }
+            });
+            Run("failed manual save leaves both the committed list and visible rows intact", delegate {
+                foreach (string name in new[] { "广智", "幽魂", "灵虚子" }) Put(Legacy(name,A,Two),name);
+                var all = store.Backups();
+                string data = Path.Combine(root,"OrderData"), held = Path.Combine(root,"HeldOrderData");
+                var order = new ManualOrder(store,data);
+                order.Move(all,"","",0,2);
+                var before = order.Arrange(all,"","");
+                Directory.Move(data,held);
+                Put(data,"blocked folder");
+                Reject(delegate { order.Move(all,"","",2,0); });
+                Check(order.Arrange(all,"","").SequenceEqual(before), "failed save changed memory");
+                File.Delete(data);
+                Directory.Move(held,data);
+                Check(new ManualOrder(store,data).Arrange(all,"","").SequenceEqual(before), "failed save changed disk");
+            });
+            Run("a new unranked note follows its chronological neighbour in the adjusted order", delegate {
+                string[] names={"广智_2026-01-01_08-00-00","幽魂_2026-01-01_09-00-00",
+                    "幽魂_2026-01-01_10-00-00","灵虚子_2026-01-01_11-00-00"};
+                foreach(string name in names) Put(Legacy(name,A,Two),name);
+                string data=Path.Combine(root,"OrderData");
+                var order=new ManualOrder(store,data);
+                order.Move(store.Backups(),"","",3,0);
+                const string extra="草地探索_2026-01-01_09-30-00";
+                Put(Legacy(extra,A,Two),"exploration");
+                var rows=new ManualOrder(store,data).Arrange(store.Backups(),"","");
+                Check(rows.Select(x=>x.Name).SequenceEqual(new[] {names[3],names[0],names[1],extra,names[2]}),"new row displaced a saved neighbour");
+            });
+            Run("renamed enhanced backup with special characters survives restart and an alias search", delegate {
+                var item=store.Backup(Second(),"广智");
+                Put(Legacy("幽魂",A,Two),"other");
+                string data=Path.Combine(root,"OrderData");
+                var order=new ManualOrder(store,data);
+                order.Move(store.Backups(),"","",0,1);
+                var changed=store.Rename(item,"广智 & 火刀狼");
+                order.Rename(item,changed);
+                var reopened=new ManualOrder(store,data);
+                var all=store.Backups();
+                Check(reopened.Arrange(all,"","").Last().Path==changed.Path &&
+                    reopened.Arrange(all,"User","赤潮").Single().Path==changed.Path,"renamed identity");
+            });
+
+            Run("route interleaves all chronological gaps without renaming or touching backup paths", delegate {
+                string[] names = {
+                    "收尾_2026-01-01_12-00-00", "途中乙_2026-01-01_09-40-00", "幽魂精魄_2026-01-01_10-00-00",
+                    "出发_2025-12-31_23-59-59", "广智_2026-01-01_09-00-00", "途中甲_2026-01-01_09-20-00",
+                    "灵虚子_2026-01-01_11-00-00", "山间探索_2026-01-01_10-20-00" };
+                foreach (string n in names) Put(Legacy(n, A, Two), n);
+                var all = store.Backups();
+                string snapshot = TreeSnapshot(root, null);
+                var rows = BackupList.Arrange(all, "User", BackupOrder.Route);
+                Check(rows.Select(BackupList.Title).SequenceEqual(new[] {
+                    "出发","广智","途中甲","途中乙","幽魂精魄","山间探索","灵虚子","收尾"
+                }), "start, middle, or end");
+                Check(rows.Count == all.Count && rows.All(x => all.Contains(x)), "changed row identity");
+                Check(TreeSnapshot(root, null) == snapshot, "sort touched disk");
+            });
+            Run("an earlier practice belongs between replays and later exploration keeps its route position", delegate {
+                foreach (string n in new[] {
+                    "幽魂_2026-02-01_10-00-00", "广智重打_2026-02-01_11-00-00", "练习一_2026-02-01_09-30-00",
+                    "广智初见_2026-02-01_09-00-00", "练习二_2026-02-01_11-30-00", "灵虚子_2026-02-01_12-00-00" })
+                    Put(Legacy(n, A, Two), n);
+                var rows = BackupList.Arrange(store.Backups(), "", BackupOrder.Route);
+                Check(rows.Select(BackupList.Title).SequenceEqual(new[] {
+                    "广智初见","练习一","广智重打","幽魂","练习二","灵虚子"
+                }), "route or replay position");
+            });
+            Run("out of order first encounters keep route order and time-ascending inserts", delegate {
+                foreach (string n in new[] {
+                    "广智_2026-02-01_12-00-00","灵虚子_2026-02-01_13-00-00","幽魂_2026-02-01_09-00-00",
+                    "沿路甲_2026-02-01_10-00-00","沿路乙_2026-02-01_12-30-00","入口_2026-02-01_08-00-00" })
+                    Put(Legacy(n, A, Two), n);
+                var rows = BackupList.Arrange(store.Backups(), "Legacy", BackupOrder.Route);
+                Check(rows.Select(BackupList.Title).SequenceEqual(new[] {
+                    "入口","广智","幽魂","沿路甲","沿路乙","灵虚子"
+                }), "backtracking broke one of the two orders");
+            });
+            Run("same-second unknowns follow matched titles and use natural name and copy tie breaks", delegate {
+                const string suffix = "_2026-01-30_10-10-10";
+                string[] names = { "广智" + suffix, "幽魂" + suffix, "进度2" + suffix,
+                    "进度2" + suffix + " (2)", "进度2" + suffix + " (10)", "进度10" + suffix };
+                foreach (string n in names.Reverse()) Put(Legacy(n, A, Two), n);
+                var all = store.Backups();
+                foreach (var input in new[] { all.AsEnumerable(), all.AsEnumerable().Reverse() })
+                    Check(BackupList.Arrange(input, "", BackupOrder.Route).Select(x => x.Name).SequenceEqual(names), "tie stability");
+            });
+            Run("unmatched only groups use oldest first including invalid dates and directory fallback", delegate {
+                Put(Legacy("笔记_2026-01-01_09-01-02", A, Two), "second");
+                Put(Legacy("练习_2026-01-03_09-01-02", A, Two), "last");
+                Put(Legacy("开局", A, Two), "first");
+                Put(Legacy("记录_2025-13-10_09-01-02", A, Two), "third");
+                Directory.SetLastWriteTime(Find("开局").Path, new DateTime(2025,12,31));
+                Directory.SetLastWriteTime(Find("记录_2025-13-10_09-01-02").Path, new DateTime(2026,1,2));
+                var all = store.Backups();
+                var rows = BackupList.Arrange(all, "", BackupOrder.Route);
+                Check(rows.Count == 4 && rows.SequenceEqual(BackupList.Arrange(all,"",BackupOrder.Oldest)), "all unknown");
+            });
+            Run("same number of slots with different combinations maintain independent time gaps", delegate {
+                foreach (string name in new[]{"广智_2026-02-02_10-00-00","途中甲_2026-02-02_11-00-00","幽魂_2026-02-02_12-00-00"})
+                    foreach (string file in new[]{One, Two}) Put(Legacy(name, A, file), name);
+                foreach (string name in new[]{"途中乙_2026-02-02_08-00-00","牯护院_2026-02-02_09-00-00","途中丙_2026-02-02_10-00-00"})
+                    foreach (string file in new[]{One, Three}) Put(Legacy(name, A, file), name);
+                Put(Legacy("十档练习_2026-02-02_20-00-00", A,"ArchiveSaveFile.10.sav"),"ten");
+                Put(Legacy("未识别_2026-02-02_01-00-00", A,"UserSettingSaveGame.sav"),"unknown slot");
+                var rows = BackupList.Arrange(store.Backups(), "", BackupOrder.Route);
+                Check(rows.Select(BackupList.Title).SequenceEqual(new[]{"十档练习","广智","途中甲","幽魂","途中乙","牯护院","途中丙","未识别"}), "group leak");
+            });
+            Run("renaming changes insertion position and alias filtering preserves the restore target", delegate {
+                Put(Legacy("广智_2026-02-02_10-00-00",A,Two),"before");
+                Put(Legacy("幽魂_2026-02-02_12-00-00",A,Two),"after");
+                const string n = "灵虚子_2026-02-02_11-00-00";
+                Put(Legacy(n,A,Two),"wanted from middle");
+                var all = store.Backups();
+                Check(BackupList.Arrange(all,"",BackupOrder.Route).Last().Name == n, "expected known title at end");
+                var renamed = store.Rename(Find(n),"钓鱼佬练习");
+                all = store.Backups();
+                var rows = BackupList.Arrange(all,"User",BackupOrder.Route);
+                Check(rows.Count == 3 && rows[1].Path == renamed.Path, "timestamp lost during rename");
+                var found = BackupList.Arrange(all,"User",BackupOrder.Route,"青背龙");
+                Check(found.Count == 1 && found[0] == rows[1] && BackupList.FindIndex(rows,found[0].Path) == 1, "row identity");
+                RestoreSecond(found[0],"wanted from middle",true);
+            });
+
+            Run("alias search and rename refresh the row without altering live saves", delegate {
+                Unchanged(delegate {
+                    var saved = store.Backup(Second(), "小西天拳王战前");
+                    var first = BackupList.Arrange(store.Backups(), "User", BackupOrder.Newest, "不能");
+                    Check(first.Count == 1 && first[0].Path == saved.Path, "reverse lookup");
+                    var renamed = store.Rename(first[0], "蓝大头战前");
+                    var data = store.Backups();
+                    Check(BackupList.Arrange(data, "User", BackupOrder.Route, "老拳").Count == 0, "stale alias");
+                    foreach (var q in new[] { "幽魂", "头槌", "禅击", "精魄·大头" })
+                    {
+                        var matches = BackupList.Arrange(data, "User", BackupOrder.NameDescending, q);
+                        Check(matches.Count == 1 && matches[0].Path == renamed.Path, "new alias " + q);
+                    }
+                });
+            });
+            Run("alias lookup across legacy folders retains account and original slot paths", delegate {
+                const string same = "幽魂精魄_2024-11-11_01-22-33";
+                Put(Legacy(same, A, One), "other slot");
+                Put(Legacy(same, A, Two), "chosen through alias");
+                Put(Legacy(same, B, Two), "other account");
+                Put(Legacy("金池长老", A, Two), "wrong encounter");
+                var matches = BackupList.Arrange(store.Backups(), "User", BackupOrder.Route, "铁头功");
+                Check(matches.Count == 1 && matches[0].Path == Find(same).Path, "filtered mapping");
+                RestoreSecond(matches[0], "chosen through alias", true);
+            });
+            Run("alias search preserves whole backup, exact source identity and single row per group", delegate {
+                var manual = store.BackupAll(store.Live(), "青背龙+钓鱼佬");
+                Put(Legacy("钓鱼龙", A, Two), "legacy");
+                var catalog = store.Backups();
+                string before = TreeSnapshot(root, null);
+                foreach (BackupOrder order in Enum.GetValues(typeof(BackupOrder)))
+                {
+                    var matches = BackupList.Arrange(catalog, "User", order, "江渎龙王");
+                    int ix = BackupList.FindIndex(matches, manual.Path);
+                    Check(matches.Count == 2 && ix >= 0 && store.Slots(matches[ix]).Count == 3, "merged rows");
+                    Check(BackupList.Arrange(catalog, "Auto", order, "钓鱼佬").Count == 0, "category leak");
+                }
+                Check(TreeSnapshot(root, null) == before, "search altered disk");
+            });
             Run("live slots only", delegate {
                 Check(store.Live().Select(f => f.Name).OrderBy(x => x).SequenceEqual(
                     new[] { One, Two, Three }), "incorrect slot filter");
@@ -1279,7 +1977,7 @@ namespace WuKong_Saved_Backup_Recover
                 Put(Legacy("empty", A, "UserSettingSaveGame.sav"), "settings");
                 Check(Find("empty").SlotLabel == "无档位", "invented a slot for settings");
             });
-            Run("renamed legacy entries participate in merged search and all four sort orders", delegate {
+            Run("renamed legacy entries participate in merged search and all six sort orders", delegate {
                 const string suffix = "_2024-10-15_15-45-30";
                 Put(Legacy("未修改" + suffix, A, Two), "old");
                 var manual = store.Backup(Second(), "第10回_战前");
@@ -1436,7 +2134,7 @@ namespace WuKong_Saved_Backup_Recover
             Run("embedded resources and the Windows executable entry point", delegate {
                 var exe = typeof(SlotStore).Assembly;
                 Check(exe.EntryPoint != null && exe.EntryPoint.Name == "Main", "entry point");
-                Check(exe.GetName().Version.ToString() == "1.10.0.0", "version");
+                Check(exe.GetName().Version.ToString() == "1.17.0.0", "version");
                 Check(exe.GetReferencedAssemblies().All(x => x.Name == "mscorlib" ||
                     x.Name == "System" || x.Name.StartsWith("System.", StringComparison.Ordinal)),
                     "unexpected third party assembly");
@@ -1497,6 +2195,8 @@ namespace WuKong_Saved_Backup_Recover
                 Directory.SetLastWriteTime(Find(plain).Path, new DateTime(2025, 5, 2, 12, 0, 0));
                 var rows = BackupList.Arrange(store.Backups(), "Legacy", BackupOrder.Oldest);
                 Check(rows.Count == 2 && rows[0].Name == bad, "invalid fallback order");
+                var route = BackupList.Arrange(store.Backups(), "Legacy", BackupOrder.Route);
+                Check(route.Count == 2 && route[0].Name == bad, "route ignored fallback time");
                 foreach (var row in rows)
                     Check(BackupList.Time(row) == Directory.GetLastWriteTime(row.Path), "wrong fallback timestamp");
                 Check(BackupList.Title(rows[1]) == plain, "lost unstructured legacy name");
@@ -1535,7 +2235,7 @@ namespace WuKong_Saved_Backup_Recover
                     Check(BackupList.FindIndex(rows, item.Path) == -1, "stale path is still selectable");
                 });
             });
-            Run("source filters stay isolated in all four orders", delegate {
+            Run("source filters stay isolated in all six orders", delegate {
                 var manual = store.Backup(Second(), "manual");
                 Put(Legacy("legacy", A, Two), "earlier");
                 Put(Legacy("foreign", B, Two), "unrelated");
@@ -1611,11 +2311,11 @@ namespace WuKong_Saved_Backup_Recover
                 Check(BackupList.Toggle(order, 1) == BackupOrder.Oldest, "second time click");
                 Check(BackupList.Toggle(BackupOrder.Oldest, 1) == BackupOrder.Newest, "third time click");
             });
-            Run("sort preferences round-trip and missing or invalid values default to newest", delegate {
+            Run("sort preferences round-trip and missing or invalid values default to route order", delegate {
                 foreach (BackupOrder order in Enum.GetValues(typeof(BackupOrder)))
                     Check(BackupList.ParseOrder(order.ToString()) == order, "order round-trip");
                 foreach (var value in new string[] { null, "", "unknown", "77", "-1" })
-                    Check(BackupList.ParseOrder(value) == BackupOrder.Newest, "invalid setting");
+                    Check(BackupList.ParseOrder(value) == BackupOrder.Route, "invalid setting");
             });
             Run("same-second duplicates sort by their numeric copy suffix in both directions", delegate {
                 const string name = "龙_2026-12-26_12-34-56";
@@ -1684,7 +2384,7 @@ namespace WuKong_Saved_Backup_Recover
                             .SequenceEqual(original.Select(s => s.Path)), "clearing changed the row order or count");
                 }
             });
-            Run("search combines source filtering with all four sort directions", delegate {
+            Run("search combines source filtering with all six sort modes", delegate {
                 store.Backup(Second(), "第1回_战前");
                 Put(Legacy("第2回_战前_2024-08-21_10-00-00", A, Two), "two");
                 Put(Legacy("第10回_战前_2024-08-22_10-00-00", A, Two), "ten");
@@ -1696,7 +2396,7 @@ namespace WuKong_Saved_Backup_Recover
                     var rows = BackupList.Arrange(catalog, "Legacy", order, "战前");
                     var expected = order == BackupOrder.NameAscending ? new[] { 2, 6, 10 } :
                         order == BackupOrder.NameDescending ? new[] { 10, 6, 2 } :
-                        order == BackupOrder.Oldest ? new[] { 6, 2, 10 } : new[] { 10, 2, 6 };
+                        (order == BackupOrder.Oldest || order == BackupOrder.Route || order == BackupOrder.Manual) ? new[] { 6, 2, 10 } : new[] { 10, 2, 6 };
                     Check(rows.Select(BackupList.Title).SequenceEqual(expected.Select(n => "第" + n + "回_战前")),
                         "source or order mismatch " + order);
                 }
