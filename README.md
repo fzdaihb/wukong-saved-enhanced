@@ -4,18 +4,37 @@ Windows 桌面工具，可以单独备份和还原一个游戏档位，也可以
 
 **还原时保留其他档位。** 例如，你有第 1、2、3 档，想重打第 2 档的某个首领。打开之前的备份，选第 2 档还原即可。即使备份里有多个档位，也不用手动删除文件。第 1、3 档的当前进度会保留。
 
-[下载 v1.10](https://github.com/fzdaihb/wukong-saved-enhanced/releases/tag/v1.10) · [版本说明](RELEASE.md) · [使用手册](docs/Guide.txt) · [更新记录](CHANGELOG.md) · [版权说明](NOTICE.md)
+[下载 v1.17](https://github.com/fzdaihb/wukong-saved-enhanced/releases/tag/v1.17) · [版本说明](RELEASE.md) · [使用手册](docs/Guide.txt) · [更新记录](CHANGELOG.md) · [版权说明](NOTICE.md)
 
 ## 下载与升级
 
 | 文件 | 用途 |
 | --- | --- |
-| [WukongSingle.exe](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.10/WukongSingle.exe) | Windows 单文件程序，双击运行 |
-| [WukongSingle-1.10.zip](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.10/WukongSingle-1.10.zip) | 含程序、完整源码、使用说明、测试记录及许可文件 |
+| [WukongSingle.exe](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.17/WukongSingle.exe) | Windows 单文件程序，双击运行 |
+| [WukongSingle-1.17.zip](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.17/WukongSingle-1.17.zip) | 含程序、完整源码、搜索词表、使用说明、测试记录及许可文件 |
 
-运行需要 Windows 和 .NET Framework 4.x。程序未做数字签名，可对照 [SHA-256 校验值](SHA256SUMS.txt) 检查文件。升级时先关闭旧版工具，再运行新版。沿用增强版已有配置、备份目录和快捷键，v1.8、v1.9 的备份无需转换。
+运行需要 Windows 和 .NET Framework 4.x。程序未做数字签名，可对照 [SHA-256 校验值](SHA256SUMS.txt) 检查文件。升级时先关闭旧版工具，再运行新版。沿用增强版已有配置、备份目录和快捷键，已有备份无需转换。
 
-## v1.10 · 快速找到当前档位
+## v1.17 · 自动定位存档目录
+
+打开「选择路径」时，工具会检查游戏安装目录，找到 `BlackMythWukong\b1\Saved` 后直接选中。请核对路径和账号，点击「确定」，无需再进入 `SaveGames` 或账号子目录。
+
+- 上次确认的路径仍有效时优先沿用。首次使用或路径失效时，工具会检查安装记录、Steam 游戏库和常见安装位置。
+- 已有 `Saved` 但还没有账号时，路径仍会显示。请先在游戏里保存一次，再确认路径，之后即可备份和还原。
+- 找不到 `Saved` 时，路径框留空，工具不会创建目录。未登记的自定义安装位置可以手动选择。
+
+## 按 Ctrl+F12 查找和整理备份
+
+| 功能 | 使用方法 |
+| --- | --- |
+| 按路线找备份 | 选择「档位 · BOSS与精魄顺序」，按档位和 142 个路线节点排列，含 54 种精魄。同一场战斗的多份备份从早到晚显示。 |
+| 找到中间进度 | 同一档位中，若「幽魂战前」和「幽魂战后」之间有一份「山路探索」，即使名称无法匹配，它也会按时间插在两份备份之间。 |
+| 用外号或招式搜索 | 输入「幽魂」「蓝大头」或「禅击」，都能找到名为「幽魂战前」的备份。内置 687 个搜索词，支持从外号反查。 |
+| 手动调整并记住顺序 | 选择「手动排序」，可拖动、上移、下移、置顶或置底。调整后自动按游戏目录和账号保存在本机。搜索时只调整可见行，隐藏行保留原位。 |
+
+工具根据备份名称识别路线，不读取存档中的剧情。搜索支持的别名比自动排序多，名称含糊时可补充场次或地点，也可以手动调整顺序。 参阅[搜索词表](SearchNames.tsv)和[使用手册](docs/Guide.txt)。
+
+## 按 Ctrl+F11 备份当前档位
 
 每次按 **Ctrl+F11** 打开备份窗口，工具都会重新读取当前账号的编号存档，按文件修改时间从新到旧排列。假如第 10 档最新，窗口上方和下拉列表第一项都会显示 **第10档（当前）**。
 
@@ -28,7 +47,7 @@ Windows 桌面工具，可以单独备份和还原一个游戏档位，也可以
 ## 第一次使用
 
 1. 等游戏保存结束，先将 `b1\Saved` 文件夹完整复制到游戏目录外，留作独立备份。
-2. 运行程序，点击「选择路径」，选择游戏安装目录或 `BlackMythWukong\b1\Saved`，核对当前账号。
+2. 运行程序，点击「选择路径」，核对预选目录和当前账号。路径为空时，手动选择游戏安装目录或 `b1\Saved`。
 3. 按 **Ctrl+F11**，选择一个档位或「全部档位」，填写方便搜索的名称，例如「黄风大圣战前」。
 4. 还原时先退回游戏标题界面，等自动保存结束。按 **Ctrl+F12**，找到备份，核对账号、档位和时间，再确认还原。完成后在游戏里选择「载入游戏」检查进度。
 
@@ -66,7 +85,7 @@ Source\BuildAndTest.cmd
 
 脚本编译 Windows Forms 程序并运行回归测试，输出位于 `Source\bin\Release\WukongSingle.exe`。也可查看 [C# 工程](Source/WuKongSavedBackupRecover.csproj) 和 [测试源码](Source/Tests/Regression.cs)。
 
-在 Linux / Mono 下使用模拟存档通过 127 项回归测试，包含新增的 10 项档位排序与选择测试。另用 v1.9 生成一份单档和一份含 10 个档位的备份，已在 v1.10 验证读取、还原及覆盖前自动备份。尚未在 Windows 桌面、实际游戏或云同步环境中实测。详见[验证记录](docs/Verification.txt)。
+在 Linux / Mono 下使用模拟目录和存档，185 项回归测试通过。与 v1.16 对照了 3,408 条记录，六种排序结果逐行一致。另用 v1.16 创建的 21 份单档备份和 1 份十档备份验证了还原与覆盖前自动备份。尚未在原生 Windows 文件夹选择窗口、真实 Steam 客户端、游戏和云同步环境中实测。详见[验证记录](docs/Verification.txt)。
 
 ## 来源与许可
 

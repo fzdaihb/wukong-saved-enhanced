@@ -2,6 +2,7 @@
 Source/** -text
 LICENSE -text
 docs/*.txt -text
+SearchNames.tsv -text
 *.md text eol=lf
 SHA256SUMS.txt text eol=lf
 *.png binary
