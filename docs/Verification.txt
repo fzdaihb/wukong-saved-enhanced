@@ -1,11 +1,77 @@
-﻿单档增强版 1.10　源码与验证记录
-2026-12-27
+﻿单档增强版 1.17　源码与验证记录
+2026-12-29
 增强版修改者  老戴  ·  fzdaihb@163.com
 
 原项目  https://github.com/ZJHCOFI/wukong-saved/tree/v1.2/WuKong_Saved_Backup_Recover
 原版恢复逻辑  https://github.com/ZJHCOFI/wukong-saved/blob/v1.2/WuKong_Saved_Backup_Recover/Saved_Recover.cs#L108-L125
 原文件 Saved_Recover.cs 的 Git blob 为 966e232edf96dc0c08c2fb67996b0c516915a483。
 原项目采用 BSD 3-Clause 许可，保留作者声明和许可全文，见 LICENSE.txt、Source/LICENSE 及程序“关于本工具”窗口。
+
+1.17 版调整
+
+• V1.16 只有读取到有效账号时才在“选择路径”中预填存档位置。V1.17 将目录是否存在和账号是否就绪分开判断。已发现的 BlackMythWukong\b1\Saved 直接显示和预选，无账号时禁用备份与还原。找不到目录时不预选，不创建文件夹。
+• 新增 GamePaths.cs。读取已选路径、游戏安装登记信息、Steam 游戏库配置及安装清单、工具相邻目录和常见本地目录。仅检查候选位置，不执行全盘递归搜索。多个候选位置优先保留上次确认的标准目录，否则优先含有账号目录的位置。
+• 在 Main.cs 启动和路径选择逻辑中复用目录检测。原路径失效时保留排序方式偏好。重新确认同一目录时保留已勾选的账号。手动选择安装目录、b1、Saved、SaveGames 或含 SaveGames 的有效自定义目录仍可用。
+• 更新主界面及程序集版本、路径说明、简体中文、繁体中文与英文状态提示、项目和 Windows 编译清单。备份和还原引擎、手动排序及其存储、六种排序、别名表和快捷键处理沿用 V1.16。
+• 参考信息可在 Steam 商店及 SteamDB 的游戏存档配置中核对。
+  https://store.steampowered.com/app/2358720/Black_Myth_Wukong/
+  https://steamdb.info/app/2358720/ufs/
+
+以下为历史版本记录，当前操作请参阅 V1.17 使用说明。
+
+1.16 版调整
+
+• V1.15 只能在五种自动排序中切换。V1.16 增加独立的手动排序。首次打开手动模式沿用原 BOSS 路线，以后读取当前目录和账号保存的顺序。
+• 新增 ManualOrderView.cs，并更新还原窗口。列表下方提供手动排序、上移、下移、置顶、置底和重置。支持拖放和 Alt 快捷键，显示落点及保存结果。列表高度保留，窗口高度增加 40 个设计像素。已有勾选时停用手动移动，避免与批量删除混用。
+• 新增 ManualOrder.cs。以游戏目录和账号区分本机设置文件，以备份来源和完整文件夹名区分同名记录。每次更新先写同目录临时文件，写入成功后再替换顺序文件。写入失败保留原顺序。排序文件不提供还原或删除路径。
+• 移动筛选结果只替换可见行的位置。切换视图仍使用同一份备份对象和真实路径。重命名后更新当前账号的排序记录，新增备份按路线邻近位置插入，缺失的条目不会出现在列表中。
+• 在 BackupOrder 末尾追加 Manual，原有五个值和设置格式保留。主界面会记住已选择手动模式。项目文件、Windows 编译命令、关于本工具及测试同步更新。
+• 搜索词表、BOSS 与精魄识别、自动路线穿插、备份格式、档位选择、还原逻辑和批量删除逻辑沿用 V1.15。手动顺序与游戏文件分开存放。如需恢复路线，可随时切换排序方式。
+
+1.15 版调整
+
+• V1.14 把同一场的备份放在一起，较早的未匹配记录也会排到整组之后。V1.15 允许未匹配记录插入同一场的两次备份之间，以便按保存先后找到中间进度。多条记录按时间升序插入，时间相同优先列出已匹配的备份。
+• BackupList.cs 分别处理每个档位或档位组合。按时间处理各条记录，用每场的第一份和最后一份备份界定时间段。多个时间段重叠时，选择清单中靠后的场次。若没有符合的场次，仍放在当时已到达的最靠后场次之后。
+• 保留原来的备份时间来源、同名副本编号顺序和完整路径。排序只改变列表显示。名称识别、687 个搜索词、档位、其他四种排序、还原、备份、批量操作、配置与快捷键逻辑均未改变。
+• 更新主界面和程序集版本号、“关于本工具”和还原窗口的提示文字。同步调整两项原先要求整组连续的测试，新增七项回归测试，更新随机混合列表的独立对照算法。
+
+1.14 版调整
+
+• “档位 · BOSS与精魄顺序”原先把同档同一场的多份备份按时间从新到旧排列。本版改为从早到晚，方便按挑战先后选择进度。相同时间、相同名称的副本按编号递增排列。
+• BackupList.cs 先比较档位组合和清单序号，再采用原有的时间升序规则。未匹配项沿用 V1.13 的插入位置。以同一场最早一份备份的时间为准，将整组一次移入结果，避免组内改序后把同一场拆开。
+• 仍以备份名称中的有效时间戳为准，缺失时使用文件夹修改时间。不同场次、不同档位和不同多档组合分别排序。其他四种排序、别名词表、搜索、备份还原、设置、热键、批量操作和存档格式保持不变。
+• 主界面和程序集的版本号更新为 1.14。“关于本工具”和还原窗口的提示文字已同步。调整两处依赖旧顺序的回归测试，新增五项测试，并更新混合排序测试的预期顺序。
+
+1.13 版调整
+
+• V1.12 把未匹配的备份按从新到旧放在同档末尾。V1.13 改为从早到晚插入同档的 BOSS 与精魄序列。其他四种排序保持不变。
+• BackupList.cs 先按实际档号组合和原路线整理已匹配记录，同一节点仍为最新在前。每组内，未匹配的记录按原有时间升序规则排列，同一时刻按原名称、副本号和路径区分。
+• 按时间插入时，以当时及之前已出现的最大路线序号为准。回头重打不会让后续未匹配记录退回到前面的节点。早于全部节点时放组首。整组没有匹配时按时间升序。没有有效时间戳时仍用文件夹修改时间。
+• 实现上从同一档位组合的列表末端开始合并。已匹配条目的相对顺序不变，两组记录也不会交叉到别的档位。排序后的合并只扫描一次。搜索和分类从已排序的列表中筛选，保留备份对象和真实路径。
+• 主界面、“关于本工具”、还原窗口和悬停说明已同步。RouteOrder.cs 仅改提示文字。沿用 142 个节点、54 种精魄和 687 个搜索词。未改变搜索、账号配置、备份格式、还原、批量删除或快捷键逻辑。
+• 修改回归测试中四处依赖 V1.12 旧顺序的断言，增加七组插入测试。Source/Tests/RouteMix.cs 和 BuildAndTest.cmd 增加混合排序复测。
+
+1.12 版调整
+
+本次只扩展 Ctrl+F12 还原窗口的“搜索名称”，沿用 V1.11 的操作方式。原版 V1.11 的单文件程序 SHA-256 为 2c9841ad02a143ec522b8586a02973f7f3e8f50f83f9446c25b9916f8fdd4029。
+
+• 原先只能检索备份名里直接写出的文字。现在保留原文匹配，同时并入通过别名、异写及招式找到的备份。名称、时间、分类和勾选操作不变。
+• 新增 Source/AliasSearch.cs。按原清单编号保存直接对应关系。先识别较长词，避免把“虎二郎”拆成“二郎”、把“金大头”拆成“大头”。同一备注可识别多名对手。共用词保留多个候选，不将所有关联外号互相扩散。
+• 修改 Source/BackupList.cs。每次输入只查一次搜索词，使用当前列表逐行缓存的名称识别结果。清空、换分类或换排序仍使用原来的列表逻辑。每份备份最多返回一行，保留原始对象和路径。
+• 识别完整收录词时优先使用直接对应关系。其他连续中文片段满两个字也可匹配相关词条。常用名称分隔符可省略，原来的字面搜索仍然保留。
+• 主界面、程序集和“关于本工具”改为 1.12。搜索框的辅助说明、项目文件、Windows 编译脚本和测试同步更新。SearchNames.tsv 供人查阅和测试，运行时不依赖这份文件。
+• RouteOrder.cs、SlotStore.cs、备份、还原、批量操作、快捷键、账号与排序设置的处理逻辑不变。旧备份无需搬迁，程序不扫描存档内的剧情。
+• 查词依据为原清单、同批别名速查表、精魄技能及补充辨认词。搜索词可包括个别玩家用语和误写，不能当作官方命名表。
+
+1.11 版调整
+
+• V1.10 支持按名称升降序或时间先后排序。V1.11 保留这四种排序方式，默认启用新增的“档位 · BOSS与精魄顺序”。升级后保留原路径和账号，此后会记住用户选择的排序方式。
+• SlotStore.cs 在读取档位列时保留实际编号，避免把原版备份的自定义名称当作档号。即使两个多档备份都显示“共 5 档”，仍能按实际档号组合区分。未更改校验、写入及恢复流程。
+• RouteOrder.cs 内置《黑神话：悟空 全 BOSS 与 54 种精魄顺序清单》的 142 个节点、54 个精魄编号和部分别名。按备注中首次出现的匹配名称定位，同一位置优先长名称。重复出现的对手按场次或地点区分，没有区分信息时采用首次出现的位置。
+• BackupList.cs 先按单档编号排列，再按多档组合排列，无可用编号的记录放在最后。每组内按总序号升序排列。同一节点的记录、未匹配的记录均按备份时间降序排列。未能匹配的备份排在该组的所有已匹配备份之后。排序时只计算一次每行的顺序，连续搜索复用结果。
+• Saved_Recover.cs 增加下拉选项和悬停说明。排序、搜索仍使用原始备份对象及路径，避免把显示行号当成还原目标。多档备份保留一条记录。
+• 保留 Ctrl+F11 备份窗口及“当前”标识、Ctrl+F12 还原、自动副本、多选删除、搜索、改名和原许可。新版不解析存档内部剧情，备注不足时可能无法区分同名战斗。
+• 更新项目、Windows 编译脚本、版本信息、使用说明和测试。没有变更单档或多档备份格式。
 
 1.10 版调整
 
@@ -14,8 +80,6 @@
 • 新增 BackupSlotChoice.cs，显示文字与实际档位对象绑定。保存时仍使用所选档位的原始文件。修改仅应用于备份选择器，保持 Ctrl+F12 还原列表的顺序和已有的单档、多档格式。
 • 多档情况下仍需自行选择，每次只备份所选内容。“全部档位”继续位于可选列表末尾。
 • 更新主界面版本、关于本工具、编译清单及用户说明，新增 10 项回归测试。
-
-以下为历史版本记录，以 1.10 版操作说明为准。
 
 1.9 版调整
 
@@ -94,7 +158,7 @@
 
 使用者只需根目录的 WukongSingle.exe。Source 子目录提供完整增强版 C# 项目及测试，无需恢复 NuGet 包。
 若需自行编译，在有 .NET Framework 4.x C# 编译器的 Windows 命令提示符中进入 Source，
-运行 BuildAndTest.cmd。输出位于 bin\Release。也可使用安装了相应目标框架的 MSBuild 打开 csproj。
+保持压缩包的目录结构，运行 BuildAndTest.cmd。脚本从上一级目录读取 SearchNames.tsv 进行词表测试。输出位于 bin\Release。也可使用安装了相应目标框架的 MSBuild 打开 csproj。
 测试程序使用临时目录，新建模拟账号和文件，结束后只清理自己创建的临时测试目录。
 打包的 EXE 是 Linux 上交叉编译的 AnyCPU WinForms 应用，构建设置为 C# 5、优化、警告视为错误。
 构建工具为 Mono C# compiler 6.13.0.0。编译参考程序集使用 mono/reference-assemblies 的 v4.0。
@@ -103,19 +167,20 @@ https://github.com/mono/reference-assemblies/tree/02349172cfa5732cdf2c6c5aa5d1dd
 https://github.com/wine-mono/monolite-binaries
 https://github.com/flibitijibibo/MonoKickstart/tree/02b1b80e61c1be2341133cb7e17806728dc55ddd/precompiled
 
-验证范围
+V1.17 验证结果
 
-测试程序引用本次交付的 WukongSingle.exe，直接执行其单档与多档备份、还原、管理、搜索、排序及备份档位选择代码。127 组测试均已通过。
-故障测试包含备份中断、档位增减、临时文件同名冲突、校验记录不符、覆盖后外部程序改写、待写入文件损坏、回退副本损坏及新增和覆盖混合时的后期失败。测试使用模拟存档数据。
-另用 10,000 个模拟备份名称进行 240 次内存筛选检查，覆盖连续输入、无匹配、清空、合并分类、底层来源过滤和四种排序。
-这项附加检查不计入 127 组回归测试，也不涉及 Windows 界面渲染。可在生成的 EXE 旁单独编译并运行 Tests/SearchScale.cs，引用 WukongSingle.exe、System 和 System.Core。
-另用 V1.9 的 EXE 生成模拟的 10 档整组备份及一份单档备份。V1.10 首先将第 10 档标为当前，选中最旧的第 1 档后确认只备份第 1 档。修改第 2 档后重新读取，第 2 档成为当前。随后分别还原旧版单档和十档备份并验证覆盖前副本。该检查使用模拟文件，未运行游戏。
-另行逐字节核对了 18 份嵌入资源。以下列出程序集信息和测试日志。
-无 Windows 桌面或游戏安装环境，未验证 Windows 交互、仅更改英文大小写的 Windows 专用改名分支、真实游戏载入、全屏快捷键、云同步及 Windows 本机构建脚本。
-不同编译器生成的文件可能具有不同的 SHA-256 值。
+• 185 项回归测试均通过。新增 15 项覆盖找不到目录、同名文件、空 Saved、首次保存后识别账号、多个安装目录、路径失效及迁移、中文与空格路径、Steam 新旧游戏库配置、安装清单和自定义目录。
+• 在隔离目录内运行已编译程序的默认路径方法，按次序模拟未安装、存在空目录、首次存档和目录删除。另用替代控件执行窗口路径处理代码，核对预选值、取消、同目录账号保留、设置重读及路径失效处理。
+• 对照 V1.16 与 V1.17 的 3,408 条模拟记录，六种排序逐行一致。另用三个独立进程检查手动排序保存、重新读取、按别名搜索还原及重置。
+• 核对 687 个搜索词、54 个精魄招式、142 个清单节点及 18 份内嵌资源。10,000 条模拟记录上的 540 次筛选检查，以及 101 组共 19,900 行的混合排序检查均通过。
+• V1.16 生成 21 份单档和 1 份十档整组模拟备份，V1.17 验证单档及整组还原、14 份还原前副本、其他账号、额外档位和设置。
 
-WukongSingle, Version=1.10.0.0, Culture=neutral, PublicKeyToken=null
-Runtime: v4.0.30319; MSIL; Entry: WuKong_Saved_Backup_Recover.Program
+程序在 Linux 上通过 Mono 编译及测试，使用模拟安装目录、模拟存档和测试控件。未在真实 Windows 注册表、Steam 客户端、原生文件夹选择窗口或真实游戏环境中实测。若安装在未登记的自定义位置，仍可手动选择。
+
+程序集及测试输出
+
+WukongSingle, Version=1.17.0.0, Culture=neutral, PublicKeyToken=null
+Runtime v4.0.30319 / MSIL / Entry WuKong_Saved_Backup_Recover.Program
 System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
 System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
 System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a
@@ -123,8 +188,9 @@ mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
 System.Xml, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
 System.Xml.Linq, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
 System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
-Verified all 18 manifest resources
-PASS About, version, author, modifier, title screen, shortcuts, order, tie, license
+PASS Verified all 18 embedded resources byte for byte, including original BSD license
+PASS About, version, author, modifier, title screen, shortcuts, current slot, order and license
+PASS 142 PDF labels, 54 spirit numbers and 284 reverse-interleaved titles in slots 2 and 10
 
 PASS backup picker marks slot 10 and sorts by descending save time
 PASS reopening the backup picker tracks a newer low-numbered slot in this account only
@@ -136,6 +202,64 @@ PASS an unreadable slot suppresses the current label without hiding valid saves
 PASS duplicate slot numbers suppress current and tied-latest marks
 PASS choosing an older row backs up only that row, not the newest file
 PASS current labels are confined to the backup picker and leave full restore order unchanged
+PASS route matches all 142 PDF positions and 54 spirit entries
+PASS decorated notes distinguish overlaps, repeat encounters and unknown names
+PASS route recognizes alternate names, paired opponents, visits and common separators
+PASS route groups real slots numerically and inserts unmatched titles into the timeline
+PASS route uses backup time, then copy number for the same encounter
+PASS spirit saves stay chronological across midnight and after skill or nickname search
+PASS repeated visits to a named boss remain separate and each visit is chronological
+PASS a spirit with missing or invalid timestamps uses folder times inside the encounter
+PASS unmatched notes interleave repeated multi-slot encounters without migrating to another group
+PASS several unmatched rows fill consecutive gaps in the same boss with unchanged paths
+PASS a midnight gap between a spirit and its alias survives search, clear and restore
+PASS matching timestamps put all known duplicates before unknown duplicate numbers
+PASS an undated legacy folder fits between spirit copies by folder time
+PASS a unique same-boss gap takes priority over a different out-of-order encounter
+PASS overlapping intervals use the furthest active encounter and never duplicate a row
+PASS renaming into and out of a spirit gap retains the original backup time and contents
+PASS other sort modes retain their direction for repeated identical boss titles
+PASS route keeps multi-slot groups distinct even when their summaries match
+PASS renaming and filtering in route order preserve the chosen restore target
+PASS path finder keeps the field blank when no game Saved folder exists and creates nothing
+PASS a file named Saved is not a directory
+PASS an existing empty Saved folder is preselected even before a first save
+PASS preferred standard location is normalized and retained over a second installed copy
+PASS opening the picker again redetects moved and removed installations
+PASS a portable tool can find a game next to it or above its own subfolder
+PASS Steam default library resolves to Saved and not to SaveGames or an account
+PASS modern Steam libraries prefer the populated game folder over a leftover empty copy
+PASS legacy numbered Steam library entries work without an app manifest
+PASS the game's Steam manifest resolves a customized install directory
+PASS path selection accepts empty Saved without creating an account and refreshes after first save
+PASS missing folder, stale path and relative paths never default to a working directory
+PASS custom save roots continue to work and the chooser prefers a detected game
+PASS a broken Steam manifest cannot select another game or escape its library
+PASS a library in the older config location works with an app list and inline fields
+PASS manual ordering starts from the route and survives successive moves and a fresh catalog
+PASS manual ordering distinguishes identical names in separate sources and restores by path
+PASS manual moves in alias results preserve the positions of all hidden rows
+PASS reordering automatic copies does not move hidden manual backups or change their data
+PASS manual ranking tolerates new and removed backups without resurrecting entries
+PASS renaming an already moved multi-slot backup preserves its rank and chosen restore slot
+PASS manual orders are scoped by account and by game root
+PASS switching sort modes leaves the manual list intact and explicit reset restores route order
+PASS out of range and same-row manual moves preserve the last successful order
+PASS a damaged manual order cannot silently overwrite the saved list or game files
+PASS manual drag indices place rows above or below every target including both edges
+PASS failed manual save leaves both the committed list and visible rows intact
+PASS a new unranked note follows its chronological neighbour in the adjusted order
+PASS renamed enhanced backup with special characters survives restart and an alias search
+PASS route interleaves all chronological gaps without renaming or touching backup paths
+PASS an earlier practice belongs between replays and later exploration keeps its route position
+PASS out of order first encounters keep route order and time-ascending inserts
+PASS same-second unknowns follow matched titles and use natural name and copy tie breaks
+PASS unmatched only groups use oldest first including invalid dates and directory fallback
+PASS same number of slots with different combinations maintain independent time gaps
+PASS renaming changes insertion position and alias filtering preserves the restore target
+PASS alias search and rename refresh the row without altering live saves
+PASS alias lookup across legacy folders retains account and original slot paths
+PASS alias search preserves whole backup, exact source identity and single row per group
 PASS live slots only
 PASS manual backup -> restore -> undo
 PASS back up all numbered slots as one verified manual set for just this account
@@ -215,7 +339,7 @@ PASS legacy rename resolves duplicate directory names without replacing a backup
 PASS legacy rename keeps copy number and accepts a slot-like user label
 PASS one user category includes both backup formats but never undo copies
 PASS slot label uses only numbered save files from the current account
-PASS renamed legacy entries participate in merged search and all four sort orders
+PASS renamed legacy entries participate in merged search and all six sort orders
 PASS legacy rename rejects unrelated accounts and stale folder references
 PASS duplicate of a numbered legacy copy retains a single parseable suffix
 PASS long legacy titles and case-only renames keep the complete user text
@@ -236,12 +360,12 @@ PASS missing and invalid timestamps fall back to folder modification time
 PASS natural numeric order for Chinese notes in both directions
 PASS sort by note across slots and sources, keeping user underscores
 PASS rename changes name order but preserves the backup timestamp
-PASS source filters stay isolated in all four orders
+PASS source filters stay isolated in all six orders
 PASS identically named folders keep their identities across sorting and filtering
 PASS restore exactly the selected slot after resorting a legacy multi-slot backup
 PASS empty and single-row lists have safe selection behavior
 PASS clicking each sort header toggles direction and ignores the origin column
-PASS sort preferences round-trip and missing or invalid values default to newest
+PASS sort preferences round-trip and missing or invalid values default to route order
 PASS same-second duplicates sort by their numeric copy suffix in both directions
 PASS search matches a continuous Chinese substring inside the displayed name
 PASS search trims query edges and ignores English case but preserves internal spaces
@@ -249,15 +373,37 @@ PASS search treats regex punctuation and unmatched brackets literally
 PASS search excludes generated metadata but preserves a user-entered legacy prefix
 PASS search includes the visible duplicate suffix after removing the timestamp
 PASS empty query restores all rows in the same order after a search with no results
-PASS search combines source filtering with all four sort directions
+PASS search combines source filtering with all six sort modes
 PASS equal matching names from separate sources stay selectable by full path
 PASS renaming refreshes search results without changing live saves
 PASS search then restore only the requested slot in a matching multi-slot backup
-127 passed, 0 failed
+185 passed, 0 failed
 
-补充检查
-PASS V1.9 created a ten-slot backup and a single-slot backup for slot 2.
-PASS V1.10 initial list: 第10档（当前） / 第9档 / 第8档 / 第7档 / 第6档 / 第5档 / 第4档 / 第3档 / 第2档 / 第1档
-PASS V1.10 selected slot 1 only; refreshed list: 第2档（当前） / 第10档 / 第9档 / 第8档 / 第7档 / 第6档 / 第5档 / 第4档 / 第3档 / 第1档
-PASS V1.10 restored both V1.9 backups; checked slot 2 undo and all ten full-restore undo records.
-PASS 240 ordered filter checks on 10000 simulated backup titles, with incremental input, no matches, clearing, merged manual category, original filters and four orders (in memory, no GUI).
+PASS 调用实际默认路径入口，依次验证空白、存在空 Saved 文件夹、首次存档后识别账号、Saved 删除后重新留空。
+
+PASS 使用替代控件运行主窗体路径方法。验证弹窗初始值、目录缺失、空目录、首次保存、同一路径多账号保留、取消、重启读取及失效路径下的排序偏好。
+
+PASS 进程一建立 5 份模拟单档，置顶末项，外号筛选后移动，再重命名。
+
+PASS 进程二读回全部手动顺序，用精魄技能筛选后还原已移动的幽魂乙。新增自动备份保留原顺序，随后重置。
+
+PASS 进程三确认重置生效，列表与 BOSS 和精魄路线一致。
+
+Checked 687 distinct terms, 807 forward links, 806 reverse links, 54 skill-to-spirit links.
+PASS alias table, reverse search, ambiguous names, filters and all six orders.
+
+Checked 540 distinct terms, 619 forward links, 619 reverse links, 54 skill-to-spirit links.
+PASS alias table, reverse search, ambiguous names, filters and all six orders.
+
+PASS V1.16 生成 21 份单档（含同名异进度）与 1 份十档整组备份。
+
+PASS V1.17 通过蓝大头、禅击、铁头功匹配 V1.16 的幽魂备份，猴哥匹配十个档位，火刀狼匹配广智单档和整组。
+PASS V1.17 识别当前第10档，1 至 10 档自然顺序、同档进度、精魄搜索、同名顺序及五个未匹配项在开头和中途的插入位置、整组末置均正确。
+PASS V1.17 两次广智之间的“中间练习”、两份同名幽魂精魄及其间的“谷中探索”、十档整组还原、14 份自动备份内容、额外档位、其他账号与设置检查通过。
+
+PASS 540 ordered filter checks on 10000 simulated backup titles, with aliases, incremental input, no matches, clearing, merged manual category, original filters and six orders (in memory, no GUI).
+Timing 1212 ms total filter only
+
+PASS 101 mixed route catalogs, 19900 rows, eight slot combinations, three sources, reversed inputs and filtered subsets; largest catalog 10000 rows.
+
+PASS V1.16 / V1.17 对照 3,408 条模拟记录。142 个节点 × 3 种档位组合，六种排序逐行一致。无手动记录时，第六种排序与 BOSS 路线相同。
