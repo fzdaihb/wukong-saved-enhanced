@@ -59,14 +59,16 @@ namespace WuKong_Saved_Backup_Recover.Properties
             get
             {
                 using (var text = new StreamReader(Resource("LICENSE")))
-                    return "《黑神话：悟空》存档工具 · 单档增强版 1.10\r\n"
+                    return "《黑神话：悟空》存档工具 · 单档增强版 1.17\r\n"
                         + "基于 ZJHCOFI 的开源版本 v1.2 独立修改，非原作者发布。\r\n"
                         + "https://github.com/ZJHCOFI/wukong-saved\r\n"
                         + ModifierCredit + "\r\n\r\n"
                         + "Ctrl+F11  选择单个档位，或将当前账号的全部编号存档备份为一份。\r\n"
                         + "备份时按修改时间从新到旧排列，最新档位标为“当前”。并列最新时请核对档号。\r\n"
                         + "Ctrl+F12  选择一个档位，或选择“全部档位”还原当前账号在本备份中的全部编号存档。\r\n"
-                        + "在“搜索名称”中输入部分文字即可筛选，点击“清空”可恢复当前分类的列表。\r\n"
+                        + "搜索名称支持原名、外号和精魄招式，例如输入“大头”可查到“幽魂”。点击“清空”恢复列表。\r\n"
+                        + "默认按档位分组，同档按 BOSS 与精魄出现顺序排列。未匹配的记录按备份时间插入，同一场的两份备份之间也可插入。\r\n"
+                        + "选择“手动排序”，拖动备份或用上移、下移调整。每次移动自动保存，切换排序仍可找回。\r\n"
                         + "点击“备份名称”或“备份时间”表头可排序，再次点击可反向排列。\r\n"
                         + "新旧手动备份均可改名和移除，操作范围为整份备份，包含其中的所有账号。\r\n"
                         + "每个被覆盖的档位分别保存在“还原前”。可勾选多份或全选当前结果，再点“批量删除”。\r\n"
@@ -77,8 +79,9 @@ namespace WuKong_Saved_Backup_Recover.Properties
         }
 
         internal const string Paths =
-            @"在 Steam 库右键点击游戏，选择“管理” → “浏览本地文件”。" + "\r\n\r\n" +
-            @"点击主界面的“选择路径”，选择 BlackMythWukong\b1\Saved，也可以选择游戏安装目录。" + "\r\n\r\n" +
+            @"启动或点击“选择路径”时，工具会查找 BlackMythWukong\b1\Saved。找不到时，路径框留空。" + "\r\n\r\n" +
+            @"如未自动找到，可在 Steam 库右键点击游戏，选择“管理” → “浏览本地文件”，再从本工具选择游戏安装目录或 b1\Saved。" + "\r\n\r\n" +
+            @"若已显示 Saved 但没有账号，请先在游戏中保存一次，再点“选择路径”确认。" + "\r\n\r\n" +
             @"在主界面勾选一个账号。工具仅识别 SaveGames\账号\ArchiveSaveFile.编号.sav。" + "\r\n\r\n" +
             @"SBR_SaveGamesBackup  手动备份，可改名、还原或移除" + "\r\n" +
             @"SBR_SingleSlot\Manual  单档或多档备份，可改名、还原或移除" + "\r\n" +
