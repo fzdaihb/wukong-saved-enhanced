@@ -34,7 +34,12 @@
     <Compile Include="Saved_Recover.cs"><SubType>Form</SubType></Compile>
     <Compile Include="Saved_RecoverRename.Designer.cs"><DependentUpon>Saved_RecoverRename.cs</DependentUpon></Compile>
     <Compile Include="Saved_RecoverRename.cs"><SubType>Form</SubType></Compile>
+    <Compile Include="GamePaths.cs" />
     <Compile Include="BackupList.cs" />
+    <Compile Include="ManualOrder.cs" />
+    <Compile Include="ManualOrderView.cs" />
+    <Compile Include="RouteOrder.cs" />
+    <Compile Include="AliasSearch.cs" />
     <Compile Include="BackupSlotChoice.cs" />
     <Compile Include="AutoDelete.cs" />
     <Compile Include="AutoDeleteView.cs" />

@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 
 namespace WuKong_Saved_Backup_Recover
 {
-    // These values also identify the four options in the restore window.
-    public enum BackupOrder { Newest, Oldest, NameAscending, NameDescending }
+    // These values also identify the options in the restore window.
+    public enum BackupOrder { Newest, Oldest, NameAscending, NameDescending, Route, Manual }
 
     // Sorting has no file I/O. All operations still use the original BackupSet object.
     public static class BackupList
@@ -25,10 +25,19 @@ namespace WuKong_Saved_Backup_Recover
             internal readonly string Note, SlotLabel, TimestampSuffix;
             internal readonly DateTime When;
             internal readonly bool Fallback;
-            internal readonly int Copy;
+            internal readonly int Copy, RouteRank;
             internal readonly string[] Parts;
+            // Per catalog row, never persisted. Sorting and file operations continue to use Set.
+            int[] searchNodes;
+            internal bool HasAlias(bool[] wanted)
+            {
+                if (wanted == null) return false;
+                if (searchNodes == null) searchNodes = AliasSearch.InNote(Note);
+                foreach (int id in searchNodes) if (wanted[id]) return true;
+                return false;
+            }
 
-            internal Row(BackupSet set)
+            internal Row(BackupSet set, bool matchRoute = false)
             {
                 Set = set;
                 string name = set.Name;
@@ -63,6 +72,7 @@ namespace WuKong_Saved_Backup_Recover
                 }
                 Note = String.IsNullOrWhiteSpace(name) ? "未命名" : name;
                 Parts = Runs.Split(Note);
+                RouteRank = matchRoute ? RouteOrder.Rank(Note) : Int32.MaxValue;
             }
 
             internal string DisplayTitle
@@ -102,10 +112,39 @@ namespace WuKong_Saved_Backup_Recover
             return x.Length.CompareTo(y.Length);
         }
 
+        // A multi-slot backup is still one selectable row. Group identical slot sets together.
+        static int SlotGroup(int[] slots)
+        {
+            return slots.Length == 1 ? 0 : slots.Length > 1 ? 1 : 2;
+        }
+
+        static int CompareSlots(int[] x, int[] y)
+        {
+            int cmp = SlotGroup(x).CompareTo(SlotGroup(y));
+            if (cmp != 0) return cmp;
+            int limit = Math.Min(x.Length, y.Length);
+            for (int i = 0; i < limit; i++)
+            {
+                cmp = x[i].CompareTo(y[i]);
+                if (cmp != 0) return cmp;
+            }
+            return x.Length.CompareTo(y.Length);
+        }
+
         static int CompareRows(Row x, Row y, BackupOrder order)
         {
             bool byName = order == BackupOrder.NameAscending || order == BackupOrder.NameDescending;
             int cmp;
+            if (order == BackupOrder.Route)
+            {
+                cmp = CompareSlots(x.Set.SlotNumbers, y.Set.SlotNumbers);
+                if (cmp != 0) return cmp;
+                cmp = x.RouteRank.CompareTo(y.RouteRank);
+                if (cmp != 0) return cmp;
+                // Same slot and encounter: use the ascending timestamp and copy rules.
+                // The unmatched tail is also chronological before merging.
+                order = BackupOrder.Oldest;
+            }
             if (byName)
             {
                 cmp = order == BackupOrder.NameAscending ? CompareNames(x, y) : CompareNames(y, x);
@@ -125,22 +164,89 @@ namespace WuKong_Saved_Backup_Recover
             return String.CompareOrdinal(x.Set.Path, y.Set.Path);
         }
 
+        // Process a single slot combination. On the timeline, a known encounter
+        // is active from its first backup through its last. Prefer a gap inside
+        // an encounter, then fall back to the furthest route step already reached.
+        static void WeaveSlot(List<Row> rows, int start, int end)
+        {
+            const int unknown = Int32.MaxValue;
+            if (rows[start].RouteRank == unknown || rows[end - 1].RouteRank != unknown)
+                return;
+
+            var group = rows.GetRange(start, end - start);
+            var last = new Dictionary<int, DateTime>();
+            foreach (var row in group)
+            {
+                if (row.RouteRank == unknown) break;
+                last[row.RouteRank] = row.When; // already ascending within each encounter
+            }
+
+            var active = new SortedSet<int>();
+            var ordered = new SortedDictionary<int, List<Row>>();
+            int reached = 0; // before the first known encounter
+            // Stable ordering retains known-before-unknown ties and the existing
+            // name, duplicate number and path order within each second.
+            foreach (var row in group.OrderBy(r => r.When))
+            {
+                int rank = row.RouteRank;
+                if (rank != unknown)
+                {
+                    reached = Math.Max(reached, rank);
+                    active.Add(rank);
+                }
+                else
+                {
+                    // Overlapping intervals use the furthest active route step.
+                    while (active.Count > 0 && last[active.Max] < row.When)
+                        active.Remove(active.Max);
+                    rank = active.Count > 0 ? active.Max : reached;
+                }
+                List<Row> bucket;
+                if (!ordered.TryGetValue(rank, out bucket))
+                    ordered.Add(rank, bucket = new List<Row>());
+                bucket.Add(row);
+            }
+
+            int write = start;
+            foreach (var bucket in ordered.Values)
+                foreach (var row in bucket) rows[write++] = row;
+        }
+
+        static void WeaveByTime(List<Row> rows)
+        {
+            int start = 0;
+            while (start < rows.Count)
+            {
+                int end = start + 1;
+                int[] slots = rows[start].Set.SlotNumbers;
+                while (end < rows.Count && CompareSlots(slots, rows[end].Set.SlotNumbers) == 0)
+                    ++end;
+                WeaveSlot(rows, start, end);
+                start = end;
+            }
+        }
+
         // Sort and parse titles only when the catalog or order changes.
         internal static List<Row> OrderedRows(IEnumerable<BackupSet> items, BackupOrder order)
         {
-            var rows = items.Select(item => new Row(item)).ToList();
+            // Without a saved profile the manual view starts from the existing route.
+            if (order == BackupOrder.Manual) order = BackupOrder.Route;
+            var rows = items.Select(item => new Row(item, order == BackupOrder.Route)).ToList();
             rows.Sort((x, y) => CompareRows(x, y, order));
+            if (order == BackupOrder.Route) WeaveByTime(rows);
             return rows;
         }
 
         internal static List<Row> FilterRows(IEnumerable<Row> ordered, string kind, string query)
         {
-            // Literal substring of the visible name. Dates and automatic slot labels are separate columns.
+            // Keep literal matches. Expand only recognized search terms, once per keystroke.
             string term = (query ?? String.Empty).Trim();
+            bool[] wanted = AliasSearch.ForQuery(term);
             return ordered.Where(row =>
                 (String.IsNullOrEmpty(kind) || row.Set.Kind == kind ||
                     (kind == "User" && row.Set.IsUserBackup)) &&
-                (term.Length == 0 || row.DisplayTitle.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0))
+                (term.Length == 0 || row.DisplayTitle.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    row.HasAlias(wanted)))
                 .ToList();
         }
 
@@ -166,7 +272,7 @@ namespace WuKong_Saved_Backup_Recover
         {
             BackupOrder order;
             return Enum.TryParse<BackupOrder>(value, false, out order) && Enum.IsDefined(typeof(BackupOrder), order)
-                ? order : BackupOrder.Newest;
+                ? order : BackupOrder.Route;
         }
 
         public static BackupOrder Toggle(BackupOrder order, int column)

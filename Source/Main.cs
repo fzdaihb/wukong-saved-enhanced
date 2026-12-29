@@ -46,8 +46,8 @@ namespace WuKong_Saved_Backup_Recover
         //判断变量声明
         private bool bool_ConfigStatus = false; //配置文件或游戏存档路径状态
 
-        const string str_SoftwareVersion = "1.10";
-        BackupOrder backupOrder = BackupOrder.Newest;
+        const string str_SoftwareVersion = "1.17";
+        BackupOrder backupOrder = BackupOrder.Route;
 
         //事件：窗体加载
         private void Main_Load(object sender, EventArgs e)
@@ -87,11 +87,12 @@ namespace WuKong_Saved_Backup_Recover
             toolTip_info.SetToolTip(pictureBox_Btn_Quit, "退出");
             toolTip_info.SetToolTip(pictureBox_Btn_Minimized, "最小化");
             // Only the two application shortcuts are used. No third-party input hook.
-            label_SBR_version.Text = "单档增强版 1.10  •  基于 v1.2";
+            label_SBR_version.Text = "单档增强版 1.17  •  基于 v1.2";
             checkedListBox_SBR_Default_SaveUser.ItemCheck += AccountChecked;
             SetAvailability(false);
-            if (!LoadOptions(ConfigPath))
-                LoadOptions(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SBR.xml"));
+            if (!LoadOptions(ConfigPath) &&
+                !LoadOptions(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SBR.xml")))
+                DisplayPath(GamePaths.Default(String.Empty), null);
             RegisterShortcuts();
         }
 
@@ -176,6 +177,7 @@ namespace WuKong_Saved_Backup_Recover
         void SetAvailability(bool ready)
         {
             bool_ConfigStatus = ready;
+            PathHint();
             label_SBR_Default_info.Visible = !ready;
             button_SBR_switch_F11.Enabled = button_SBR_switch_F12.Enabled = ready;
             button_SBR_switch_F11.Text = button_SBR_switch_F12.Text =
@@ -199,10 +201,11 @@ namespace WuKong_Saved_Backup_Recover
                     var users = root.Element("Users");
                     string preferred = users == null || users.Elements().Count() != 1 ?
                         null : users.Elements().First().Value;
-                    if (String.IsNullOrEmpty(folder) || !Path.IsPathRooted(folder) ||
-                        folder.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+                    // The ordering preference remains valid even when a game has moved.
+                    var order = root.Element("BackupOrder");
+                    if (order != null && (string)order.Attribute("schema") == "2")
+                        backupOrder = BackupList.ParseOrder(order.Value);
                     ApplyPath(folder, preferred);
-                    backupOrder = BackupList.ParseOrder((string)root.Element("BackupOrder"));
                 }
                 return true;
             }
@@ -211,14 +214,14 @@ namespace WuKong_Saved_Backup_Recover
 
         void SaveOptions()
         {
-            if (!bool_ConfigStatus || changingAccount || IsDisposed) return;
+            if (changingAccount || IsDisposed || !Directory.Exists(textBox_SBR_Default_SavePath.Text)) return;
             try
             {
                 XElement users = new XElement("Users");
                 if (checkedListBox_SBR_Default_SaveUser.CheckedItems.Count == 1)
                     users.Add(new XElement("name0", checkedListBox_SBR_Default_SaveUser.CheckedItems[0].ToString()));
                 var config = new XElement("SBR_Default", new XElement("Path", textBox_SBR_Default_SavePath.Text), users,
-                    new XElement("BackupOrder", backupOrder.ToString()));
+                    new XElement("BackupOrder", new XAttribute("schema", "2"), backupOrder.ToString()));
                 Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
                 config.Save(ConfigPath);
             }
@@ -243,40 +246,69 @@ namespace WuKong_Saved_Backup_Recover
             BeginInvoke((Action)SaveOptions);
         }
 
-        void ApplyPath(string folder, string preferred)
+        void PathHint()
         {
-            folder = Path.GetFullPath(folder);
-            if (String.Equals(new DirectoryInfo(folder).Name, "SaveGames", StringComparison.OrdinalIgnoreCase))
-                folder = Directory.GetParent(folder).FullName;
-            if (Directory.Exists(Path.Combine(folder, "b1", "Saved", "SaveGames")))
-                folder = Path.Combine(folder, "b1", "Saved");
-            if (Directory.Exists(Path.Combine(folder, "Saved", "SaveGames")))
-                folder = Path.Combine(folder, "Saved");
-            string path = Path.Combine(folder, "SaveGames");
-            if (!Directory.Exists(path)) throw new IOException(@"请选择游戏目录下的 b1\Saved 文件夹。");
-            string[] accounts = Directory.GetDirectories(path).Select(x => Path.GetFileName(x)).OrderBy(s => s).ToArray();
-            if (accounts.Length == 0) throw new IOException("SaveGames 下还没有账号目录，请先在游戏中保存一次。");
+            bool found = textBox_SBR_Default_SavePath.TextLength > 0;
+            label_SBR_Default_info.Text = radioButton_en.Checked ?
+                (found ? "Saved found. Save in the game first, then reselect the folder." :
+                         "Save folder not found. Click Choose Path.") :
+                radioButton_tc.Checked ?
+                (found ? "已找到 Saved，暫無可用帳號。請先在遊戲中存檔。" :
+                         "未找到存檔目錄，請點擊「選擇路徑」。") :
+                (found ? "已找到 Saved，暂无可用账号。请先在游戏中存档。" :
+                         "未找到存档目录，请点击“选择路径”。");
+        }
+
+        void DisplayPath(string folder, string preferred)
+        {
+            string[] accounts;
+            try { accounts = GamePaths.Accounts(folder); }
+            catch (UnauthorizedAccessException) { accounts = new string[0]; }
+            catch (IOException) { accounts = new string[0]; }
             changingAccount = true;
             try
             {
                 textBox_SBR_Default_SavePath.Text = folder;
+                toolTip_info.SetToolTip(textBox_SBR_Default_SavePath, folder);
                 checkedListBox_SBR_Default_SaveUser.Items.Clear();
                 foreach (string account in accounts)
                     checkedListBox_SBR_Default_SaveUser.Items.Add(account, account == preferred || accounts.Length == 1);
-                SetAvailability(true);
+                SetAvailability(accounts.Length != 0);
             }
             finally { changingAccount = false; }
         }
 
+        void ApplyPath(string selection, string preferred)
+        {
+            string folder = GamePaths.ResolveSelection(selection);
+            if (folder.Length == 0) throw new IOException(@"请选择游戏目录下的 b1\Saved 文件夹。");
+            DisplayPath(folder, preferred);
+        }
+
         private void button_SBR_Default_SavePath_Click(object sender, EventArgs e)
         {
+            string current = textBox_SBR_Default_SavePath.Text;
+            string initial = GamePaths.Default(current);
+            // A moved/deleted folder must never be selected or kept as a live target.
+            // An existing configuration and its account selection survive Cancel.
+            if (!Directory.Exists(current)) DisplayPath(initial, null);
             using (var dialog = new FolderBrowserDialog())
             {
-                dialog.Description = @"请选择游戏的 b1\Saved 目录（也可选择游戏安装目录）";
                 dialog.ShowNewFolderButton = false;
-                if (bool_ConfigStatus) dialog.SelectedPath = textBox_SBR_Default_SavePath.Text;
+                dialog.SelectedPath = Directory.Exists(initial) ? initial : String.Empty;
+                dialog.Description = dialog.SelectedPath.Length > 0
+                    ? "已选中存档目录，可直接点“确定”或选择其他目录。\r\n" + dialog.SelectedPath
+                    : @"请选择 BlackMythWukong\b1\Saved 文件夹，也可以选择游戏安装目录。";
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                try { ApplyPath(dialog.SelectedPath, null); SaveOptions(); }
+                try
+                {
+                    string selected = GamePaths.ResolveSelection(dialog.SelectedPath);
+                    string account = checkedListBox_SBR_Default_SaveUser.CheckedItems.Count == 1 &&
+                        String.Equals(selected, textBox_SBR_Default_SavePath.Text, StringComparison.OrdinalIgnoreCase)
+                        ? checkedListBox_SBR_Default_SaveUser.CheckedItems[0].ToString() : null;
+                    ApplyPath(selected, account);
+                    SaveOptions();
+                }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, "未更改存档路径"); }
             }
         }
@@ -289,7 +321,12 @@ namespace WuKong_Saved_Backup_Recover
             {
                 if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                 Activate();
-                if (!bool_ConfigStatus) { MessageBox.Show(this, @"请先选择游戏的 b1\Saved 文件夹。"); return; }
+                if (!bool_ConfigStatus)
+                {
+                    MessageBox.Show(this, textBox_SBR_Default_SavePath.TextLength == 0 ?
+                        @"请先选择游戏的 b1\Saved 文件夹。" : "当前目录下暂无可用账号。请先在游戏中保存一次，再点“选择路径”确认。");
+                    return;
+                }
                 if (checkedListBox_SBR_Default_SaveUser.CheckedItems.Count != 1)
                 {
                     MessageBox.Show(this, "请先勾选一个游戏账号。");
@@ -306,6 +343,12 @@ namespace WuKong_Saved_Backup_Recover
                 {
                     using (var form = new Saved_Recover(store, backupOrder))
                     {
+                        form.ManualOrderSelected += delegate
+                        {
+                            if (backupOrder == BackupOrder.Manual) return;
+                            backupOrder = BackupOrder.Manual;
+                            SaveOptions();
+                        };
                         form.ShowDialog(this);
                         if (backupOrder != form.CurrentOrder)
                         {
@@ -481,7 +524,7 @@ namespace WuKong_Saved_Backup_Recover
                         button_SBR_switch_F12.Text = "应用";
                     }
                     button_SBR_Default_SavePath.Text = "选择路径";
-                    label_SBR_Default_info.Text = "        游戏存档路径或配置文件异常，请点击“选择路径”";
+                    PathHint();
                     label_SBR_Default_SavePath.Text = "游戏存档路径：";
                     label_SBR_Default_SaveUser.Text = "请选择一个游戏账号：";
                     linkLabel_SBR_Default_SavePath.Text = "点击此处查看游戏存档路径说明";
@@ -529,7 +572,7 @@ namespace WuKong_Saved_Backup_Recover
                         button_SBR_switch_F12.Text = "應用";
                     }
                     button_SBR_Default_SavePath.Text = "選擇路徑";
-                    label_SBR_Default_info.Text = "        遊戲存檔路徑或配置文件異常，請點擊“選擇路徑”";
+                    PathHint();
                     label_SBR_Default_SavePath.Text = "遊戲存檔路徑：";
                     label_SBR_Default_SaveUser.Text = "請選擇一個遊戲帳號：";
                     linkLabel_SBR_Default_SavePath.Text = "點擊此處查看遊戲存檔路徑說明";
@@ -577,7 +620,7 @@ namespace WuKong_Saved_Backup_Recover
                         button_SBR_switch_F12.Text = "APPLY";
                     }
                     button_SBR_Default_SavePath.Text = "Choose Path";
-                    label_SBR_Default_info.Text = "   Game save path or configuration file exception, please \"Choose Path\"";
+                    PathHint();
                     label_SBR_Default_SavePath.Text = "Game save path:";
                     label_SBR_Default_SaveUser.Text = "Select one account:";
                     linkLabel_SBR_Default_SavePath.Text = "Game save path explanation";

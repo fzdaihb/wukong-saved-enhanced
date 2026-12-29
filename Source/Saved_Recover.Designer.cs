@@ -129,7 +129,7 @@
             this.searchLabel.Text = "搜索名称";
             this.searchBox.Name = "searchBox";
             this.searchBox.AccessibleName = "搜索备份名称";
-            this.searchBox.AccessibleDescription = "输入名称中的部分文字即可筛选备份。";
+            this.searchBox.AccessibleDescription = "可输入部分备份名称、BOSS 或精魄的原名、别名、外号及化身招式。";
             this.searchBox.Font = new System.Drawing.Font("微软雅黑", 9F);
             this.searchBox.Location = new System.Drawing.Point(100, 57);
             this.searchBox.Width = 282;
@@ -153,7 +153,7 @@
             // label_User
             // 
             this.label_User.Font = new System.Drawing.Font("微软雅黑", 8F);
-            this.label_User.Location = new System.Drawing.Point(14, 371);
+            this.label_User.Location = new System.Drawing.Point(14, 411);
             this.label_User.Name = "label_User";
             this.label_User.Size = new System.Drawing.Size(566, 40);
             this.label_User.TabIndex = 11;
@@ -162,7 +162,7 @@
             // label_info_User
             // 
             this.label_info_User.Font = new System.Drawing.Font("微软雅黑", 10F, System.Drawing.FontStyle.Bold);
-            this.label_info_User.Location = new System.Drawing.Point(8, 330);
+            this.label_info_User.Location = new System.Drawing.Point(8, 370);
             this.label_info_User.Name = "label_info_User";
             this.label_info_User.Size = new System.Drawing.Size(85, 39);
             this.label_info_User.TabIndex = 10;
@@ -193,7 +193,7 @@
             this.groupBox_SavedPath.Controls.Add(this.label_info_User);
             this.groupBox_SavedPath.Location = new System.Drawing.Point(24, 82);
             this.groupBox_SavedPath.Name = "groupBox_SavedPath";
-            this.groupBox_SavedPath.Size = new System.Drawing.Size(595, 424);
+            this.groupBox_SavedPath.Size = new System.Drawing.Size(595, 464);
             this.groupBox_SavedPath.TabIndex = 13;
             this.groupBox_SavedPath.TabStop = false;
             // 
@@ -201,7 +201,7 @@
             // 
             this.button_Delete.Font = new System.Drawing.Font("微软雅黑", 12F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(134)));
             this.button_Delete.ForeColor = System.Drawing.SystemColors.ControlText;
-            this.button_Delete.Location = new System.Drawing.Point(11, 269);
+            this.button_Delete.Location = new System.Drawing.Point(11, 291);
             this.button_Delete.Name = "button_Delete";
             this.button_Delete.Size = new System.Drawing.Size(146, 40);
             this.button_Delete.TabIndex = 4;
@@ -243,7 +243,7 @@
             this.button_Purge.ForeColor = System.Drawing.Color.DarkRed;
             this.button_Purge.Text = "永久删除…";
             this.button_Purge.AccessibleName = "永久删除选中的还原前副本";
-            this.button_Purge.Location = new System.Drawing.Point(11, 348);
+            this.button_Purge.Location = new System.Drawing.Point(11, 381);
             this.button_Purge.Size = new System.Drawing.Size(146, 40);
             this.button_Purge.TabIndex = 5;
             this.button_Purge.UseVisualStyleBackColor = true;
@@ -256,14 +256,14 @@
             this.groupBox_Button.Controls.Add(this.button_Delete);
             this.groupBox_Button.Location = new System.Drawing.Point(633, 82);
             this.groupBox_Button.Name = "groupBox_Button";
-            this.groupBox_Button.Size = new System.Drawing.Size(168, 424);
+            this.groupBox_Button.Size = new System.Drawing.Size(168, 464);
             this.groupBox_Button.TabIndex = 14;
             this.groupBox_Button.TabStop = false;
             // 
             // button_Rename
             // 
             this.button_Rename.Font = new System.Drawing.Font("微软雅黑", 12F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(134)));
-            this.button_Rename.Location = new System.Drawing.Point(11, 190);
+            this.button_Rename.Location = new System.Drawing.Point(11, 201);
             this.button_Rename.Name = "button_Rename";
             this.button_Rename.Size = new System.Drawing.Size(146, 40);
             this.button_Rename.TabIndex = 3;
@@ -291,15 +291,16 @@
             this.slotPicker = new System.Windows.Forms.ComboBox();
             this.slotPicker.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             this.slotPicker.Font = new System.Drawing.Font("微软雅黑", 9F);
-            this.slotPicker.Location = new System.Drawing.Point(100, 336);
+            this.slotPicker.Location = new System.Drawing.Point(100, 376);
             this.slotPicker.Width = 481;
             this.slotPicker.Name = "slotPicker";
             this.slotPicker.AccessibleName = "还原档位";
-            this.slotPicker.TabIndex = 5;
+            this.slotPicker.TabIndex = 10;
             this.groupBox_SavedPath.Controls.Add(this.slotPicker);
+            this.CreateOrderBar();
             this.AutoScaleDimensions = new System.Drawing.SizeF(9F, 19F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(825, 527);
+            this.ClientSize = new System.Drawing.Size(825, 567);
             this.Controls.Add(this.groupBox_Button);
             this.Controls.Add(this.groupBox_SavedPath);
             this.Controls.Add(this.label_Explanation);

@@ -7,6 +7,7 @@ namespace WuKong_Saved_Backup_Recover
     public partial class Saved_Recover : Form
     {
         readonly SlotStore store;
+        internal event EventHandler ManualOrderSelected;
         List<BackupSet> catalog = new List<BackupSet>();
         List<BackupList.Row> orderedRows;
         static readonly string[] Kinds = { "", "User", "Auto" };
@@ -56,7 +57,7 @@ namespace WuKong_Saved_Backup_Recover
             sourcePicker.Items.AddRange(new object[] { "全部备份", "手动备份", "还原前（可撤销覆盖）" });
             sourcePicker.SelectedIndex = 0;
             CurrentOrder = order;
-            sortPicker.Items.AddRange(new object[] { "时间 · 从新到旧", "时间 · 从旧到新", "名称 · 升序", "名称 · 降序" });
+            sortPicker.Items.AddRange(new object[] { "时间 · 从新到旧", "时间 · 从旧到新", "名称 · 升序", "名称 · 降序", "档位 · BOSS与精魄顺序", "手动排序 · 自动保存" });
             sortPicker.SelectedIndex = (int)CurrentOrder;
             Shown += delegate { searchBox.Focus(); };
             searchBox.TextChanged += delegate
@@ -76,6 +77,8 @@ namespace WuKong_Saved_Backup_Recover
                 CurrentOrder = (BackupOrder)sortPicker.SelectedIndex;
                 orderedRows = null;
                 RefreshList(Selection, true);
+                if (Editing && !manualReadFailed && ManualOrderSelected != null)
+                    ManualOrderSelected(this, EventArgs.Empty);
             };
             backupView.ColumnClick += delegate(object sender, ColumnClickEventArgs args)
             {
@@ -107,6 +110,7 @@ namespace WuKong_Saved_Backup_Recover
         {
             // Size the detail columns after WinForms has applied system font scaling.
             backupView.CreateControl();
+            ConfigureReorderDrag();
             int available = backupView.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 5;
             int when = TextRenderer.MeasureText("2026-12-27 23:59:59 *", backupView.Font).Width + 18;
             int slots = Math.Max(TextRenderer.MeasureText("还原前 · 第10档", backupView.Font).Width,
@@ -137,7 +141,8 @@ namespace WuKong_Saved_Backup_Recover
         void RefreshList(BackupSet select, bool preserveChecks = false)
         {
             if (sourcePicker.SelectedIndex < 0) return;
-            if (orderedRows == null) orderedRows = BackupList.OrderedRows(catalog, CurrentOrder);
+            if (orderedRows == null)
+                orderedRows = Editing && LoadManual() ? manual.Rows(catalog) : BackupList.OrderedRows(catalog, CurrentOrder);
             string query = searchBox.Text.Trim();
             var visible = BackupList.FilterRows(orderedRows, Kinds[sourcePicker.SelectedIndex], query);
             resultCount.Text = (query.Length == 0 ? "共 " : "找到 ") + visible.Count + " 份";
@@ -169,6 +174,7 @@ namespace WuKong_Saved_Backup_Recover
                         var item = new ListViewItem(new[] { row.DisplayTitle, row.DisplayTime, row.SlotLabel });
                         item.Tag = set;
                         item.ToolTipText = set.ToString() + "\r\n" + set.Path +
+                            (CurrentOrder == BackupOrder.Route || Editing ? "\r\n" + RouteOrder.Describe(row.RouteRank) : "") +
                             (row.Fallback ? "\r\n* 未识别到备份时间，使用备份文件夹的修改时间。" : "");
                         backupView.Items.Add(item);
                     }
@@ -202,6 +208,10 @@ namespace WuKong_Saved_Backup_Recover
             else if (Selection == null && backupView.Items.Count == 0)
                 label_User.Text = String.IsNullOrWhiteSpace(searchBox.Text) ?
                     "该账号在此分类下没有备份。" : "没有匹配的备份。请更换关键词、清空搜索或切换备份分类。";
+            else if (Selection == null && Editing)
+                label_User.Text = "拖动一行，或选中后用上移、下移、置顶、置底。每次调整自动保存。";
+            else if (Selection == null && CurrentOrder == BackupOrder.Route)
+                label_User.Text = "同一 BOSS 或精魄的备份从早到晚排列，未匹配的备份也按时间穿插其中。";
             else if (Selection == null) label_User.Text = "请选择一份备份。点击名称或时间表头可排序。";
             else label_User.Text = slotPicker.Items.Count == 0 ?
                 "未找到有效档位，无法还原。" : "请在“还原档位”中选择一个档位，或选择列表末尾的“全部档位”。";
@@ -209,6 +219,7 @@ namespace WuKong_Saved_Backup_Recover
 
         void BindSelection()
         {
+            UpdateOrderBar();
             if (deleting) return;
             if (HasMarks) { BindCheckedRows(); return; }
             slotPicker.Enabled = true;
@@ -326,6 +337,7 @@ namespace WuKong_Saved_Backup_Recover
             using (var form = new Saved_RecoverRename(store, set))
             {
                 if (form.ShowDialog(this) != DialogResult.OK) return;
+                UpdateManualKey(set, form.Renamed);
                 Reload(form.Renamed);
                 // A renamed folder needs fresh SlotFile paths, even when the number is unchanged.
                 if (previous == null || Selection == null ||
@@ -356,7 +368,7 @@ namespace WuKong_Saved_Backup_Recover
                     "\r\n\r\n" + scope + "\r\n当前游戏存档不受影响，可从以下目录找回。\r\nSBR_SingleSlot\\Removed" +
                     subfolder, "移除备份（可找回）", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-            try { store.Remove(set); Reload(null); }
+            try { store.Remove(set); UpdateManualKey(set, null); Reload(null); }
             catch (Exception err) { MessageBox.Show(this, err.Message, "未能移除备份"); }
         }
 
@@ -377,7 +389,7 @@ namespace WuKong_Saved_Backup_Recover
                 "\r\n如果只想从列表隐藏，请选“否”，再用“移除”。";
             if (MessageBox.Show(this, prompt, "确认永久删除（不可撤销）", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-            try { store.DeleteAuto(set, slot); }
+            try { store.DeleteAuto(set, slot); UpdateManualKey(set, null); }
             catch (Exception err) { MessageBox.Show(this, err.Message, "删除副本", MessageBoxButtons.OK, MessageBoxIcon.Error); }
             Reload(null);
         }

@@ -30,6 +30,8 @@ namespace WuKong_Saved_Backup_Recover
         public string Path { get; internal set; }
         public string Kind { get; internal set; }
         public string SlotLabel { get; internal set; }
+        // The displayed label may collapse a long list to a count. Keep the numeric key separately.
+        internal int[] SlotNumbers = new int[0];
         public bool IsUserBackup { get { return Kind == "Manual" || Kind == "Legacy"; } }
         public override string ToString()
         {
@@ -182,8 +184,9 @@ namespace WuKong_Saved_Backup_Recover
 
         // The listing only inspects file names and metadata for this account.
         // Read and verify the selected save separately in Slots / Restore.
-        static string ReadSlotLabel(string accountDirectory)
+        static string ReadSlotLabel(string accountDirectory, out int[] slots)
         {
+            slots = new int[0];
             try
             {
                 var numbers = new List<int>();
@@ -197,6 +200,7 @@ namespace WuKong_Saved_Backup_Recover
                 }
                 if (numbers.Count == 0) return "无档位";
                 numbers.Sort();
+                slots = numbers.ToArray();
                 string digits = String.Join("、", numbers.Select(n => n.ToString(CultureInfo.InvariantCulture)));
                 return digits.Length <= 8 ? "第" + digits + "档" : "共 " + numbers.Count + " 档";
             }
@@ -208,8 +212,10 @@ namespace WuKong_Saved_Backup_Recover
         {
             string accountDirectory = Path.Combine(dir, Account);
             RequireDirectory(accountDirectory);
+            int[] slots;
+            string label = ReadSlotLabel(accountDirectory, out slots);
             return new BackupSet { Path = dir, Kind = kind, Name = Path.GetFileName(dir),
-                SlotLabel = ReadSlotLabel(accountDirectory),
+                SlotLabel = label, SlotNumbers = slots,
                 Modified = Directory.GetLastWriteTimeUtc(dir) };
         }
 
