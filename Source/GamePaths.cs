@@ -92,11 +92,67 @@ namespace WuKong_Saved_Backup_Recover
             return Directory.GetDirectories(path).Select(x => Path.GetFileName(x)).OrderBy(s => s).ToArray();
         }
 
-        static bool HasAccounts(string folder)
+        public enum Source { Missing, Ambiguous, Suggestion, Registered, Manual }
+
+        public sealed class Location
         {
-            string path = Join(folder, "SaveGames");
-            try { return Directory.Exists(path) && Directory.EnumerateDirectories(path).Any(); }
-            catch (Exception) { return false; }
+            public readonly string Folder;
+            public readonly Source Kind;
+            // This binding is assigned only by a user action in the folder picker.
+            public readonly string Binding;
+            public bool Usable { get { return Kind == Source.Registered || Kind == Source.Manual; } }
+
+            internal readonly string[] RegisteredRoots;
+
+            internal Location(string folder, Source kind, string binding = "", string[] registered = null)
+            {
+                Folder = folder;
+                Kind = kind;
+                Binding = binding;
+                RegisteredRoots = registered ?? new string[0];
+            }
+        }
+
+        static bool HasGame(string installation)
+        {
+            return File.Exists(Join(installation, "b1.exe")) ||
+                   File.Exists(Join(installation, "b1", "Binaries", "Win64", "b1-Win64-Shipping.exe"));
+        }
+
+        static string InstallOf(string folder)
+        {
+            if (!IsGameSaved(folder)) return "";
+            return Local(Path.GetDirectoryName(Path.GetDirectoryName(folder)));
+        }
+
+        // Manual selection can also point at a deliberately chosen custom save root.
+        // If it came from an installation, a remaining Saved tree alone must not re-enable it.
+        public static Location Confirm(string selection, Location detected)
+        {
+            string folder = ResolveSelection(selection);
+            if (folder.Length == 0) throw new IOException(@"请选择游戏目录下的 b1\Saved 文件夹。");
+            string install = InstallOf(folder);
+            bool registered = detected != null &&
+                detected.RegisteredRoots.Contains(install, StringComparer.OrdinalIgnoreCase);
+            bool program = HasGame(install);
+            if (registered && !program) throw new IOException("游戏安装位置已变化，请重新选择。");
+            return new Location(folder, Source.Manual, registered ? "installed" : program ? "game" : "custom");
+        }
+
+        public static Location Recall(string path, string confirmed, string binding)
+        {
+            // V1.17 Path could have been written by an account/order change. Never use it as consent.
+            if (String.IsNullOrEmpty(confirmed) || !String.Equals(Local(path), Local(confirmed), Same)) return null;
+            string folder = ResolveSelection(path);
+            if (folder.Length == 0 || !String.Equals(folder, Local(confirmed), Same)) return null;
+            if (binding != "custom")
+            {
+                string install = InstallOf(folder);
+                if ((binding != "installed" && binding != "game") || !HasGame(install)) return null;
+                if (binding == "installed" && !OfficialRoots(RegisteredGames(), SteamRoots())
+                    .Contains(install, StringComparer.OrdinalIgnoreCase)) return null;
+            }
+            return new Location(folder, Source.Manual, binding);
         }
 
         static string ReadSmall(string file)
@@ -135,7 +191,7 @@ namespace WuKong_Saved_Backup_Recover
             }
         }
 
-        static IEnumerable<string> SteamGames(IEnumerable<string> roots)
+        static IEnumerable<string> SteamGames(IEnumerable<string> roots, bool manifests)
         {
             var libraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string root in roots.Select(Local).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -144,8 +200,16 @@ namespace WuKong_Saved_Backup_Recover
                 {
                     if (!libraries.Add(library)) continue;
                     string apps = Join(library, "steamapps");
+                    if (!manifests)
+                    {
+                        yield return Join(apps, "common", Game);
+                        continue;
+                    }
                     string acf = ReadSmall(Join(apps, "appmanifest_" + App + ".acf"));
-                    foreach (Match m in SteamFields.Matches(acf))
+                    var fields = SteamFields.Matches(acf).Cast<Match>().ToArray();
+                    if (fields.Any(m => String.Equals(m.Groups["key"].Value, "appid", Same) &&
+                        Unescape(m) != App)) continue;
+                    foreach (Match m in fields)
                     {
                         if (!String.Equals(m.Groups["key"].Value, "installdir", Same)) continue;
                         string name = Unescape(m);
@@ -153,7 +217,6 @@ namespace WuKong_Saved_Backup_Recover
                             name.IndexOfAny(new[] { '/', '\\', ':', '\0' }) < 0)
                             yield return Join(apps, "common", name);
                     }
-                    yield return Join(apps, "common", Game);
                 }
             }
         }
@@ -165,29 +228,51 @@ namespace WuKong_Saved_Backup_Recover
             // Support a portable copy in the install, its subfolders or beside the game.
             for (string p = tool; !String.IsNullOrEmpty(p); p = Path.GetDirectoryName(p))
             {
-                if (String.Equals(Path.GetFileName(p), Game, Same) || File.Exists(Join(p, "b1.exe")))
+                if (String.Equals(Path.GetFileName(p), Game, Same) || HasGame(p))
                     yield return p;
                 if (p == tool) yield return Join(p, Game);
             }
         }
 
-        // Separated from machine-specific discovery so tests use only their mock directories.
-        public static string Find(string current, string toolDirectory, IEnumerable<string> installs,
+        static IEnumerable<string> OfficialRoots(IEnumerable<string> installs, IEnumerable<string> steamRoots)
+        {
+            return (installs ?? new string[0]).Concat(SteamGames(steamRoots ?? new string[0], true))
+                .Select(Local).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
+        }
+
+        // A saved path is a hint, never evidence of an install. Rank the evidence BEFORE
+        // checking Saved: a fresh install must not fall through to an old copy with accounts.
+        public static Location Detect(string previous, string toolDirectory, IEnumerable<string> installs,
+            IEnumerable<string> steamRoots, IEnumerable<string> common)
+        {
+            var roots = (steamRoots ?? new string[0]).ToArray();
+            string[] active = OfficialRoots(installs, roots).Where(HasGame).ToArray();
+            if (active.Length > 1) return new Location("", Source.Ambiguous, "", active);
+            if (active.Length == 1)
+            {
+                string saved = ExistingSaved(active[0]);
+                return new Location(saved, saved.Length == 0 ? Source.Missing : Source.Registered, "", active);
+            }
+
+            // Portable and unregistered copies are only suggestions. Even a complete
+            // copy can be a backup; never allow a shortcut to write before confirmation.
+            var candidates = Nearby(toolDirectory).Concat(SteamGames(roots, false))
+                .Concat(common ?? new string[0]).Concat(new[] { InstallOf(ResolveSelection(previous)) })
+                .Select(Local).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(HasGame).Take(2).ToArray();
+            if (candidates.Length > 1) return new Location("", Source.Ambiguous);
+            if (candidates.Length == 1)
+            {
+                string saved = ExistingSaved(candidates[0]);
+                if (saved.Length > 0) return new Location(saved, Source.Suggestion);
+            }
+            return new Location("", Source.Missing);
+        }
+
+        public static string Find(string previous, string toolDirectory, IEnumerable<string> installs,
             IEnumerable<string> steamRoots)
         {
-            string previous = ResolveSelection(current);
-            if (IsGameSaved(previous)) return previous;
-            string empty = "";
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string source in Nearby(toolDirectory).Concat(installs ?? new string[0])
-                .Concat(SteamGames(steamRoots ?? new string[0])))
-            {
-                string path = ExistingSaved(source);
-                if (path.Length == 0 || !seen.Add(path)) continue;
-                if (HasAccounts(path)) return path;
-                if (empty.Length == 0) empty = path;
-            }
-            return empty;
+            return Detect(previous, toolDirectory, installs, steamRoots, null).Folder;
         }
 
         static string RegistryValue(RegistryHive hive, RegistryView view, string key, string name)
@@ -214,7 +299,7 @@ namespace WuKong_Saved_Backup_Recover
             foreach (Match m in EpicFields.Matches(ReadSmall(epic)))
             {
                 string path = Local(Unescape(m));
-                if (String.Equals(Path.GetFileName(path), Game, Same) || File.Exists(Join(path, "b1.exe")))
+                if (String.Equals(Path.GetFileName(path), Game, Same) || HasGame(path))
                     yield return path;
             }
         }
@@ -227,8 +312,6 @@ namespace WuKong_Saved_Backup_Recover
                 yield return RegistryValue(RegistryHive.CurrentUser, view, key, "SteamPath");
                 yield return RegistryValue(RegistryHive.LocalMachine, view, key, "InstallPath");
             }
-            yield return Join(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam");
-            yield return Join(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Steam");
         }
 
         static IEnumerable<string> LocalDisks()
@@ -245,13 +328,10 @@ namespace WuKong_Saved_Backup_Recover
             }
         }
 
-        public static string Default(string current)
+        static IEnumerable<string> CommonInstalls()
         {
-            var previous = ResolveSelection(current);
-            if (IsGameSaved(previous)) return previous;
-            string located = Find("", AppDomain.CurrentDomain.BaseDirectory, RegisteredGames(), SteamRoots());
-            if (HasAccounts(located)) return located;
-            // Only fixed names are probed. Do not recursively walk disks or create directories.
+            // These disks may include copies of entire Steam libraries. Treat manifests
+            // outside the registered Steam client's library list as hints only.
             var disks = LocalDisks().ToArray();
             var games = disks.SelectMany(drive => new[] { Join(drive, Game), Join(drive, "Games", Game),
                 Join(drive, "Epic Games", Game), Join(drive, "Program Files", "Epic Games", Game),
@@ -259,10 +339,18 @@ namespace WuKong_Saved_Backup_Recover
             var libraries = disks.SelectMany(drive => new[] { Join(drive, "SteamLibrary"), Join(drive, "Steam"),
                 Join(drive, "Games", "Steam"), Join(drive, "Games", "SteamLibrary"),
                 Join(drive, "Program Files (x86)", "Steam"), Join(drive, "Program Files", "Steam") });
-            string more = Find("", "", games, libraries);
-            if (HasAccounts(more)) return more;
-            if (located.Length > 0) return located;
-            return more;
+            foreach (string p in games.Concat(SteamGames(libraries, true)).Concat(SteamGames(libraries, false)))
+                yield return p;
+        }
+
+        public static Location Locate(string previous)
+        {
+            return Detect(previous, AppDomain.CurrentDomain.BaseDirectory, RegisteredGames(), SteamRoots(), CommonInstalls());
+        }
+
+        public static string Default(string previous)
+        {
+            return Locate(previous).Folder;
         }
     }
 }

@@ -308,7 +308,7 @@
             this.label_SBR_version.Name = "label_SBR_version";
             this.label_SBR_version.Size = new System.Drawing.Size(165, 17);
             this.label_SBR_version.TabIndex = 42;
-            this.label_SBR_version.Text = "单档增强版 1.17";
+            this.label_SBR_version.Text = "单档增强版 1.18";
             this.label_SBR_version.Click += new System.EventHandler(this.label_Click);
             this.label_SBR_version.MouseLeave += new System.EventHandler(this.label_MouseLeave);
             //

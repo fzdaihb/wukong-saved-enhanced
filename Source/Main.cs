@@ -46,8 +46,10 @@ namespace WuKong_Saved_Backup_Recover
         //判断变量声明
         private bool bool_ConfigStatus = false; //配置文件或游戏存档路径状态
 
-        const string str_SoftwareVersion = "1.17";
+        const string str_SoftwareVersion = "1.18";
         BackupOrder backupOrder = BackupOrder.Route;
+        GamePaths.Location activePath;
+        string lookupHint = ""; // Keep unresolved evidence even when the displayed field is blank.
 
         //事件：窗体加载
         private void Main_Load(object sender, EventArgs e)
@@ -87,12 +89,12 @@ namespace WuKong_Saved_Backup_Recover
             toolTip_info.SetToolTip(pictureBox_Btn_Quit, "退出");
             toolTip_info.SetToolTip(pictureBox_Btn_Minimized, "最小化");
             // Only the two application shortcuts are used. No third-party input hook.
-            label_SBR_version.Text = "单档增强版 1.17  •  基于 v1.2";
+            label_SBR_version.Text = "单档增强版 1.18  •  基于 v1.2";
             checkedListBox_SBR_Default_SaveUser.ItemCheck += AccountChecked;
             SetAvailability(false);
             if (!LoadOptions(ConfigPath) &&
                 !LoadOptions(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SBR.xml")))
-                DisplayPath(GamePaths.Default(String.Empty), null);
+                DisplayPath(GamePaths.Locate(String.Empty), null);
             RegisterShortcuts();
         }
 
@@ -205,7 +207,15 @@ namespace WuKong_Saved_Backup_Recover
                     var order = root.Element("BackupOrder");
                     if (order != null && (string)order.Attribute("schema") == "2")
                         backupOrder = BackupList.ParseOrder(order.Value);
-                    ApplyPath(folder, preferred);
+                    var marker = root.Element("ConfirmedFolder");
+                    GamePaths.Location chosen = null;
+                    if (path == ConfigPath && marker != null)
+                        chosen = GamePaths.Recall(folder, marker.Value, (string)marker.Attribute("binding"));
+                    lookupHint = folder ?? "";
+                    var location = chosen ?? GamePaths.Locate(lookupHint);
+                    if (!String.Equals(location.Folder, GamePaths.ResolveSelection(folder), StringComparison.OrdinalIgnoreCase))
+                        preferred = null;
+                    DisplayPath(location, preferred);
                 }
                 return true;
             }
@@ -214,14 +224,17 @@ namespace WuKong_Saved_Backup_Recover
 
         void SaveOptions()
         {
-            if (changingAccount || IsDisposed || !Directory.Exists(textBox_SBR_Default_SavePath.Text)) return;
+            if (changingAccount || IsDisposed || activePath == null || !activePath.Usable ||
+                !Directory.Exists(activePath.Folder)) return;
             try
             {
                 XElement users = new XElement("Users");
                 if (checkedListBox_SBR_Default_SaveUser.CheckedItems.Count == 1)
                     users.Add(new XElement("name0", checkedListBox_SBR_Default_SaveUser.CheckedItems[0].ToString()));
-                var config = new XElement("SBR_Default", new XElement("Path", textBox_SBR_Default_SavePath.Text), users,
+                var config = new XElement("SBR_Default", new XElement("Path", activePath.Folder), users,
                     new XElement("BackupOrder", new XAttribute("schema", "2"), backupOrder.ToString()));
+                if (activePath.Kind == GamePaths.Source.Manual)
+                    config.Add(new XElement("ConfirmedFolder", new XAttribute("binding", activePath.Binding), activePath.Folder));
                 Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
                 config.Save(ConfigPath);
             }
@@ -248,26 +261,34 @@ namespace WuKong_Saved_Backup_Recover
 
         void PathHint()
         {
-            bool found = textBox_SBR_Default_SavePath.TextLength > 0;
-            label_SBR_Default_info.Text = radioButton_en.Checked ?
-                (found ? "Saved found. Save in the game first, then reselect the folder." :
-                         "Save folder not found. Click Choose Path.") :
-                radioButton_tc.Checked ?
-                (found ? "已找到 Saved，暫無可用帳號。請先在遊戲中存檔。" :
-                         "未找到存檔目錄，請點擊「選擇路徑」。") :
-                (found ? "已找到 Saved，暂无可用账号。请先在游戏中存档。" :
-                         "未找到存档目录，请点击“选择路径”。");
+            bool en = radioButton_en.Checked, tc = radioButton_tc.Checked;
+            var kind = activePath == null ? GamePaths.Source.Missing : activePath.Kind;
+            if (kind == GamePaths.Source.Ambiguous)
+                label_SBR_Default_info.Text = en ? "Multiple installs. Click Choose Path." :
+                    tc ? "找到多處安裝，請點「選擇路徑」指定。" : "找到多处安装，请点“选择路径”指定。";
+            else if (kind == GamePaths.Source.Suggestion)
+                label_SBR_Default_info.Text = en ? "Click Choose Path to verify this folder." :
+                    tc ? "請點「選擇路徑」確認這是遊戲目錄。" : "请点“选择路径”确认这是游戏目录。";
+            else if (kind == GamePaths.Source.Missing)
+                label_SBR_Default_info.Text = en ? "Click Choose Path to select the game." :
+                    tc ? "未能確認遊戲目錄，請點「選擇路徑」。" : "未能确认游戏目录，请点“选择路径”。";
+            else
+                label_SBR_Default_info.Text = en ? "No account. Save in game and reselect." :
+                    tc ? "已找到 Saved，暫無帳號。請先在遊戲中存檔。" : "已找到 Saved，暂无账号。请先在游戏中存档。";
         }
 
-        void DisplayPath(string folder, string preferred)
+        void DisplayPath(GamePaths.Location location, string preferred)
         {
+            string folder = location.Folder;
             string[] accounts;
-            try { accounts = GamePaths.Accounts(folder); }
+            try { accounts = location.Usable ? GamePaths.Accounts(folder) : new string[0]; }
             catch (UnauthorizedAccessException) { accounts = new string[0]; }
             catch (IOException) { accounts = new string[0]; }
             changingAccount = true;
             try
             {
+                activePath = location;
+                if (folder.Length != 0) lookupHint = folder;
                 textBox_SBR_Default_SavePath.Text = folder;
                 toolTip_info.SetToolTip(textBox_SBR_Default_SavePath, folder);
                 checkedListBox_SBR_Default_SaveUser.Items.Clear();
@@ -278,35 +299,58 @@ namespace WuKong_Saved_Backup_Recover
             finally { changingAccount = false; }
         }
 
-        void ApplyPath(string selection, string preferred)
+        // A changed target must not be used for the operation the user just requested.
+        // Revalidation itself never saves settings or confirms a suggested directory.
+        bool RefreshPath()
         {
-            string folder = GamePaths.ResolveSelection(selection);
-            if (folder.Length == 0) throw new IOException(@"请选择游戏目录下的 b1\Saved 文件夹。");
-            DisplayPath(folder, preferred);
+            var old = activePath;
+            var next = old.Kind == GamePaths.Source.Manual ?
+                GamePaths.Recall(old.Folder, old.Folder, old.Binding) : null;
+            if (next == null) next = GamePaths.Locate(lookupHint);
+            if (next.Kind == old.Kind &&
+                String.Equals(next.Folder, old.Folder, StringComparison.OrdinalIgnoreCase)) return true;
+            DisplayPath(next, null);
+            return false;
         }
 
         private void button_SBR_Default_SavePath_Click(object sender, EventArgs e)
         {
-            string current = textBox_SBR_Default_SavePath.Text;
-            string initial = GamePaths.Default(current);
-            // A moved/deleted folder must never be selected or kept as a live target.
-            // An existing configuration and its account selection survive Cancel.
-            if (!Directory.Exists(current)) DisplayPath(initial, null);
+            RefreshPath();
             using (var dialog = new FolderBrowserDialog())
             {
                 dialog.ShowNewFolderButton = false;
-                dialog.SelectedPath = Directory.Exists(initial) ? initial : String.Empty;
-                dialog.Description = dialog.SelectedPath.Length > 0
-                    ? "已选中存档目录，可直接点“确定”或选择其他目录。\r\n" + dialog.SelectedPath
-                    : @"请选择 BlackMythWukong\b1\Saved 文件夹，也可以选择游戏安装目录。";
+                dialog.SelectedPath = activePath.Folder;
+                dialog.Description = activePath.Kind == GamePaths.Source.Ambiguous
+                    ? @"找到多个游戏目录。请通过启动平台核对，选择实际游戏的 b1\Saved。"
+                    : activePath.Kind == GamePaths.Source.Suggestion
+                    ? "此位置未经平台确认。请核对盘符，确保不是备份，再点“确定”。\r\n" + activePath.Folder
+                    : activePath.Folder.Length > 0
+                    ? "请核对游戏安装位置和盘符，确认后会记住此目录。\r\n" + activePath.Folder
+                    : @"请选择游戏安装目录或其下的 b1\Saved。不要选择备份副本。";
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
                     string selected = GamePaths.ResolveSelection(dialog.SelectedPath);
-                    string account = checkedListBox_SBR_Default_SaveUser.CheckedItems.Count == 1 &&
-                        String.Equals(selected, textBox_SBR_Default_SavePath.Text, StringComparison.OrdinalIgnoreCase)
+                    if (selected.Length == 0) throw new IOException(@"请选择游戏安装目录或其下的 b1\Saved。");
+                    bool same = String.Equals(selected, activePath.Folder, StringComparison.OrdinalIgnoreCase);
+                    var detected = GamePaths.Locate(selected);
+                    var chosen = GamePaths.Confirm(selected, detected);
+                    bool mismatch = detected.RegisteredRoots.Length != 0 && chosen.Binding != "installed";
+                    bool unchanged = same && activePath.Kind == GamePaths.Source.Manual &&
+                        chosen.Binding == activePath.Binding;
+                    if (!unchanged && (mismatch || chosen.Binding == "custom"))
+                    {
+                        string reason = mismatch ? "所选位置与平台登记的游戏目录不符。\r\n" +
+                            String.Join("\r\n", detected.RegisteredRoots) :
+                            "所选位置未检测到游戏程序，可能是存档副本。";
+                        if (MessageBox.Show(this, reason + "\r\n\r\n您选择的目录为\r\n" + selected +
+                            "\r\n\r\n备份与还原将使用您选择的目录。仍要使用并记住它吗？", "请核对存档目录",
+                            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                            return;
+                    }
+                    string account = same && checkedListBox_SBR_Default_SaveUser.CheckedItems.Count == 1
                         ? checkedListBox_SBR_Default_SaveUser.CheckedItems[0].ToString() : null;
-                    ApplyPath(selected, account);
+                    DisplayPath(chosen, account);
                     SaveOptions();
                 }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, "未更改存档路径"); }
@@ -321,10 +365,15 @@ namespace WuKong_Saved_Backup_Recover
             {
                 if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                 Activate();
-                if (!bool_ConfigStatus)
+                if (!RefreshPath())
                 {
-                    MessageBox.Show(this, textBox_SBR_Default_SavePath.TextLength == 0 ?
-                        @"请先选择游戏的 b1\Saved 文件夹。" : "当前目录下暂无可用账号。请先在游戏中保存一次，再点“选择路径”确认。");
+                    MessageBox.Show(this, "游戏安装位置或目录状态已变化，本次操作已取消。请核对游戏存档路径和账号。");
+                    return;
+                }
+                if (!bool_ConfigStatus || !activePath.Usable)
+                {
+                    MessageBox.Show(this, !activePath.Usable ?
+                        @"请点“选择路径”，确认游戏安装目录下的 b1\Saved 文件夹。" : "当前目录下暂无可用账号。请先在游戏中保存一次，再点“选择路径”确认。");
                     return;
                 }
                 if (checkedListBox_SBR_Default_SaveUser.CheckedItems.Count != 1)
@@ -332,7 +381,7 @@ namespace WuKong_Saved_Backup_Recover
                     MessageBox.Show(this, "请先勾选一个游戏账号。");
                     return;
                 }
-                var store = new SlotStore(textBox_SBR_Default_SavePath.Text,
+                var store = new SlotStore(activePath.Folder,
                     checkedListBox_SBR_Default_SaveUser.CheckedItems[0].ToString());
                 try { Resources.PlayOpen(); } catch (Exception) { /* The sound is optional. */ }
                 if (backup)
