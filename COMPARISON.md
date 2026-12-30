@@ -1,6 +1,6 @@
-# 《黑神话：悟空》存档工具对比 · 原版 v1.2 与单档增强版 v1.17
+# 《黑神话：悟空》存档工具对比 · 原版 v1.2 与单档增强版 v1.18
 
-[原作者 ZJHCOFI 的 v1.2](https://github.com/ZJHCOFI/wukong-saved/releases/tag/v1.2) 按游戏账号备份和还原整个账号目录。[单档增强版 v1.17](https://github.com/fzdaihb/wukong-saved-enhanced/releases/tag/v1.17) 可以只还原一个档位，也可以把一份备份里的全部编号档位按原档号写回。
+[原作者 ZJHCOFI 的 v1.2](https://github.com/ZJHCOFI/wukong-saved/releases/tag/v1.2) 按游戏账号备份和还原整个账号目录。[单档增强版 v1.18](https://github.com/fzdaihb/wukong-saved-enhanced/releases/tag/v1.18) 可以只还原一个档位，也可以把一份备份里的全部编号档位按原档号写回。
 
 **如果你只想重打某个首领，选那一档就够了。** 其他档位的进度会保留。若要把游戏设置、共享数据和子目录一并留存，请另存一份完整的 `b1\Saved` 文件夹。
 
@@ -11,17 +11,17 @@
 | 还原方式 | 第 1 档 | 第 2 档 | 今天新建的第 3 档 |
 | --- | --- | --- | --- |
 | 原版 v1.2 还原该账号 | 回到昨天 | 回到战前 | 被删除，旧备份中没有这一档 |
-| 增强版 v1.17 选择「第 2 档」 | **保留今天的进度** | 回到战前 | **保留** |
-| 增强版 v1.17 选择「全部档位」 | 回到昨天 | 回到战前 | **保留** |
+| 增强版 v1.18 选择「第 2 档」 | **保留今天的进度** | 回到战前 | **保留** |
+| 增强版 v1.18 选择「全部档位」 | 回到昨天 | 回到战前 | **保留** |
 
 原版会检查每个已勾选的账号。若备份里有这个账号，原版就先清空它的存档目录，再复制备份内容。增强版还原时只写入当前账号下选中的 `ArchiveSaveFile.数字.sav` 文件。表中最后一种操作会为第 1、2 档各留一份覆盖前的副本。
 
 ## 备份和还原
 
-| 操作 | 原版 v1.2 | 单档增强版 v1.17 |
+| 操作 | 原版 v1.2 | 单档增强版 v1.18 |
 | --- | --- | --- |
 | 选择账号 | 可以同时勾选多个账号 | 每次只操作一个账号。若要备份多个账号，需分别操作 |
-| 选择目录 | 手动指定存档目录，用 `SBR.xml` 记住路径 | 优先沿用有效路径，也会检查安装记录、Steam 游戏库和常见位置。找到 `BlackMythWukong\b1\Saved` 就预选，找不到留空，可手动指定 |
+| 选择目录 | 手动指定存档目录，用 `SBR.xml` 记住路径 | 核对平台安装记录及游戏程序，优先使用已确认的有效目录。多处安装无法区分时留空，未登记的候选目录须手动确认 |
 | 备份范围 | 递归复制所选账号目录中的文件及子目录 | 可选一档或当前账号的全部编号档位。多档共用一个名称和时间，不复制共享文件、设置或子目录 |
 | 辨认当前档 | 选择账号后整体备份 | 按文件修改时间列出档位，标注「当前」或「并列最新」。还原、复制或云同步都可能改变时间，仍需核对档号 |
 | 写回进度 | 用备份内容替换对应账号目录 | 选一档或该份备份中的全部档位。已有的按原编号覆盖，缺少的补回，备份之外的档位保持原样 |
@@ -34,7 +34,7 @@
 
 原版已有备注、时间戳、重命名、过滤非法字符和删除功能。增强版把原版与新版的手动备份放在同一列表中，按当前账号显示实际档号，并把「还原前」自动副本单独分类。
 
-| 想做什么 | v1.17 的操作与效果 |
+| 想做什么 | v1.18 的操作与效果 |
 | --- | --- |
 | 只记得外号或招式 | 输入「幽魂」「蓝大头」或「禅击」，都能查到「幽魂战前」。支持名称片段、别名、异写和精魄招式，共收录 [687 个搜索词](SearchNames.tsv) |
 | 按打怪顺序找进度 | 选择「档位 · BOSS与精魄顺序」。先按档位或档位组合分组，再按 142 个路线节点排列，含 54 种精魄。同一场的多份备份从早到晚显示 |
@@ -61,7 +61,7 @@
 ## 从原版迁移
 
 1. **先保留独立副本。** 等游戏停止写入，将整个 `b1\Saved` 文件夹复制到游戏目录外。增强版的「全部档位」只备份编号进度。
-2. **关闭原工具，启动 `WukongSingle.exe`。** 增强版可读取程序旁的原版 `SBR.xml`，另存偏好到 `%LOCALAPPDATA%\WukongSingle\Options.xml`。请核对路径和账号。若只有空的 `Saved` 目录，先在游戏中保存一次。
+2. **关闭原工具，启动 `WukongSingle.exe`。** 增强版可读取程序旁的原版 `SBR.xml`，另存偏好到 `%LOCALAPPDATA%\WukongSingle\Options.xml`。原版或旧增强版记录的路径会重新核验，请通过游戏平台确认安装位置，并核对盘符和账号。若只有空的 `Saved` 目录，先在游戏中保存一次。
 3. **直接读取旧备份。** 按 **Ctrl+F12**，在「手动备份」里选择原版 `SBR_SaveGamesBackup` 中的记录，无需转换。在「还原档位」核对要写回的档号。原版没有初始校验记录，无法判断备份在选中前是否已损坏。增强版多档备份即使只还原一档，也要求整份校验通过。
 4. **需要撤销覆盖时**，进入「还原前（可撤销覆盖）」，按时间和档号选择副本，保持删除复选框未勾选，再点「还原」。若覆盖了多档，需逐档撤销。
 
@@ -70,8 +70,8 @@
 ## 依据和验证范围
 
 - **原版源码**　[按账号递归备份](https://github.com/ZJHCOFI/wukong-saved/blob/v1.2/WuKong_Saved_Backup_Recover/Saved_Backup.cs#L43-L93) · [清空并还原账号目录](https://github.com/ZJHCOFI/wukong-saved/blob/v1.2/WuKong_Saved_Backup_Recover/Saved_Recover.cs#L103-L130) · [删除备份](https://github.com/ZJHCOFI/wukong-saved/blob/v1.2/WuKong_Saved_Backup_Recover/Saved_Recover.cs#L165-L186)
-- **增强版源码**　[单档还原与覆盖前副本](https://github.com/fzdaihb/wukong-saved-enhanced/blob/v1.17/Source/SlotStore.cs#L383-L425) · [多档还原与回退](https://github.com/fzdaihb/wukong-saved-enhanced/blob/v1.17/Source/BatchRestore.cs#L108-L183) · [排序规则](https://github.com/fzdaihb/wukong-saved-enhanced/blob/v1.17/Source/BackupList.cs) · [别名搜索](https://github.com/fzdaihb/wukong-saved-enhanced/blob/v1.17/Source/AliasSearch.cs)
+- **增强版源码**　[定位与核验游戏目录](Source/GamePaths.cs) · [手选目录和偏好设置](Source/Main.cs) · [单档还原与覆盖前副本](https://github.com/fzdaihb/wukong-saved-enhanced/blob/v1.18/Source/SlotStore.cs#L383-L425) · [多档还原与回退](https://github.com/fzdaihb/wukong-saved-enhanced/blob/v1.18/Source/BatchRestore.cs#L108-L183) · [排序规则](https://github.com/fzdaihb/wukong-saved-enhanced/blob/v1.18/Source/BackupList.cs) · [别名搜索](https://github.com/fzdaihb/wukong-saved-enhanced/blob/v1.18/Source/AliasSearch.cs)
 - **运行与许可**　保留 Windows 桌面界面和快捷键，改用 Windows 自带的快捷键注册与按键检测，程序可单文件运行，依赖 .NET Framework 4.x。保留原作者署名和 [BSD 3-Clause 许可](LICENSE)。
-- **验证范围**　v1.17 的 [测试记录](docs/Verification.txt) 显示，在 Linux / Mono 模拟环境中通过 185 项回归测试。原生 Windows 界面、真实游戏和云同步环境尚未实测。
+- **验证范围**　v1.18 的 [测试记录](docs/Verification.txt) 显示，在 Linux / Mono 模拟环境中通过 201 项回归测试，另有 15 项路径及设置联动检查。原生 Windows 界面、真实游戏和云同步环境尚未实测。
 
 [返回项目首页](README.md) · [使用手册](docs/Guide.txt) · [逐版更新记录](CHANGELOG.md) · [版权说明](NOTICE.md)

@@ -2,11 +2,19 @@
 
 版本号属于单档增强版。上游基础版本为 [ZJHCOFI / wukong-saved v1.2](https://github.com/ZJHCOFI/wukong-saved/tree/v1.2)。
 
+## v1.18 · 修复备份副本被误认为游戏存档目录
+
+- 修复 v1.17 直接沿用旧路径、优先选中工具附近含账号的备份副本的问题。结合 Steam 游戏库与清单、Windows 安装登记、Epic 安装记录以及游戏程序文件核对位置。
+- 多处安装无法区分时留空。仅找到一份未登记的游戏程序时先给出候选，手动确认前停用备份和还原。仅有存档的副本不会自动启用。
+- 记住明确手选的路径。切换账号或排序不会把自动识别的目录标为手选。打开备份或还原窗口时若发现位置变化，先取消当前操作。
+- 保留单档还原、BOSS 与精魄排序、别名搜索、手动排序、快捷键及备份格式。升级不会搬动或合并两个目录里的内容。
+- Linux / Mono 模拟测试通过 201 项回归测试，另完成 15 项路径与设置检查。详见[版本说明](RELEASE.md)和[测试记录](docs/Verification.txt)。
+
 ## v1.17 · 自动定位存档目录
 
 - 启动和打开「选择路径」时检查游戏安装位置，优先沿用上次有效路径，支持多个 Steam 游戏库。找到 `BlackMythWukong\b1\Saved` 就预选，未找到则留空，不创建目录。
 - 尚无账号时仍显示已找到的目录，暂时禁用备份和还原。重新确认同一路径会保留账号，取消选择不会更改已保存的路径。
-- 模拟环境下 185 项回归测试通过。详见[版本说明](RELEASE.md)和[测试记录](docs/Verification.txt)。
+- 模拟环境下 185 项回归测试通过。详见 [v1.17 版本说明](https://github.com/fzdaihb/wukong-saved-enhanced/releases/tag/v1.17)和[当时的测试记录](https://github.com/fzdaihb/wukong-saved-enhanced/blob/v1.17/docs/Verification.txt)。
 
 ## v1.16 · 手动排序并自动保存
 

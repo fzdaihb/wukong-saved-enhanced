@@ -1,12 +1,22 @@
-# 《黑神话：悟空》存档工具 · 单档增强版 v1.17
+# 《黑神话：悟空》存档工具 · 单档增强版 v1.18
 
 **想回去练两个月前的虎先锋，又不想让其他档位跟着回档？**
 
-只要当时留过战前备份，哪怕一份备份里有好几个档位，v1.17 也能只还原其中一档。比如你用第 2 档留了「虎先锋战前」，打赢后还想试试别的棍法，就再还原一次第 2 档。**第 1 档刚打通的章节、第 3 档新开的周目，都留在原处。**
+只要当时留过战前备份，哪怕一份备份里有好几个档位，v1.18 也能只还原其中一档。比如你用第 2 档留了「虎先锋战前」，打赢后还想试试别的棍法，就再还原一次第 2 档。**第 1 档刚打通的章节、第 3 档新开的周目，都留在原处。**
 
 备份多了，忘了哪天打的，可以**按 BOSS 在游戏中的出场顺序找**。忘了名字，记得叫「蓝大头」，也能**用外号搜出「幽魂战前」**。常练的几场还可以拖到列表最前面，下次打开接着练。
 
-[下载 Windows 程序](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.17/WukongSingle.exe) · [下载完整包](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.17/WukongSingle-1.17.zip) · [使用手册](docs/Guide.txt) · [与原版对比](COMPARISON.md) · [版本说明](RELEASE.md) · [更新记录](CHANGELOG.md)
+[下载 Windows 程序](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.18/WukongSingle.exe) · [下载完整包](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.18/WukongSingle-1.18.zip) · [使用手册](docs/Guide.txt) · [与原版对比](COMPARISON.md) · [版本说明](RELEASE.md) · [更新记录](CHANGELOG.md)
+
+## v1.18 修复了选错存档目录的问题
+
+如果硬盘里有两份 `BlackMythWukong\b1\Saved`，一份在游戏安装目录，另一份是你留的备份，v1.17 可能会选中后者。这样一来，工具显示还原成功，进游戏却看不到变化。
+
+v1.18 会重新核对旧路径，结合平台安装记录和游戏程序判断位置。**只有一处安装能确认时，自动选用它的 `Saved`。** 多处安装无法区分时，路径留空。仅发现一份未经平台确认的完整游戏时，会显示候选路径，等你确认后才启用备份和还原。
+
+**升级后第一次使用**，建议在 Steam 库右键游戏，点「管理 → 浏览本地文件」。回到工具点「选择路径」，选中刚打开的安装目录或其中的 `b1\Saved`，核对盘符和账号。工具会记住你确认的目录。
+
+> 如果旧版已经在备份副本里操作过，请保留两份目录。新版不会自动合并或迁移已有备份。切换目录后，原先的练习存档和手动排序可能仍在旧位置，切勿用整份旧 `Saved` 覆盖现在的游戏进度。
 
 ## 与原作者 v1.2 相比，改了什么？
 
@@ -17,8 +27,8 @@
 | 还原方式 | 第 1 档 | 第 2 档 | 后来新建的第 3 档 |
 | --- | --- | --- | --- |
 | 原版 v1.2 还原该账号 | 退回两个月前 | 回到虎先锋战前 | 旧备份中没有，会被删除 |
-| **v1.17 只还原第 2 档** | **保留最新进度** | 回到虎先锋战前 | **保留** |
-| v1.17 选择「全部档位」 | 退回两个月前 | 回到虎先锋战前 | **保留** |
+| **v1.18 只还原第 2 档** | **保留最新进度** | 回到虎先锋战前 | **保留** |
+| v1.18 选择「全部档位」 | 退回两个月前 | 回到虎先锋战前 | **保留** |
 
 单档还原会覆盖**所选档位本身**。第 2 档的旧进度只能写回第 2 档，不能改放到另一个档号。想练完接着推主线，先把第 2 档现在的进度也留一份。
 
@@ -80,9 +90,9 @@
 
 ## 还有哪些改进？
 
-| 使用场景 | v1.17 的做法 |
+| 使用场景 | v1.18 的做法 |
 | --- | --- |
-| 第一次用，找不到存档目录 | 自动检查游戏安装记录、Steam 游戏库及常见位置，找到 `BlackMythWukong\b1\Saved` 就预选。上次确认的有效路径优先。 |
+| 换盘后留下了旧副本 | 打开备份或还原窗口前重新检查路径。发现位置变化时取消本次操作，等你核对目录和账号。 |
 | 同时玩几个档，忘了刚才用的是哪一个 | 按 **Ctrl+F11** 重新读取当前账号的档位，按修改时间从新到旧排列，标出「当前」或「并列最新」。复制、还原和云同步会改变时间，备份前请核对档号。 |
 | 想一次备份所有进度，以后挑一档恢复 | 选「全部档位」即可用一个名称保存当前账号的所有编号档位。还原时仍可只选其中一档，无需手动拆分文件。 |
 | 担心备份不完整或还原时游戏又写入了存档 | 新备份逐档记录文件大小和 SHA-256。还原前复核备份和目标进度，发现校验不符或目标发生变化时停止操作。原版旧备份没有初始校验记录。 |
@@ -93,10 +103,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [WukongSingle.exe](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.17/WukongSingle.exe) | Windows 单文件程序，双击运行 |
-| [WukongSingle-1.17.zip](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.17/WukongSingle-1.17.zip) | 含程序、完整源码、搜索词表、使用说明、测试记录及许可文件 |
+| [WukongSingle.exe](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.18/WukongSingle.exe) | Windows 单文件程序，双击运行 |
+| [WukongSingle-1.18.zip](https://github.com/fzdaihb/wukong-saved-enhanced/releases/download/v1.18/WukongSingle-1.18.zip) | 含程序、完整源码、搜索词表、使用说明、测试记录及许可文件 |
 
-运行需要 Windows 和 .NET Framework 4.x。程序未做数字签名，可对照 [SHA-256 校验值](SHA256SUMS.txt) 检查文件。升级前请关闭旧版工具。原有增强版配置、备份和快捷键可以继续使用。
+运行需要 Windows 和 .NET Framework 4.x。程序未做数字签名，可对照 [SHA-256 校验值](SHA256SUMS.txt) 检查文件。升级前请关闭旧版工具。原有备份、排序方式和快捷键可以继续使用，旧版记下的路径会重新核验。
 
 ### 第一次使用
 
@@ -106,7 +116,7 @@
 
 **「全部档位」只包含当前账号的编号存档** `ArchiveSaveFile.数字.sav`，不包含共享数据、设置和子目录。还原时按原编号覆盖或补回备份中的档位，保留其他档位及账号。请勿将增强版备份放到原版目录后用原版还原，以免丢失其他进度。
 
-[查看 v1.17 正式发布页](https://github.com/fzdaihb/wukong-saved-enhanced/releases/tag/v1.17) · [完整对比、原版迁移步骤和源码依据](COMPARISON.md)
+[查看 v1.18 正式发布页](https://github.com/fzdaihb/wukong-saved-enhanced/releases/tag/v1.18) · [完整对比、原版迁移步骤和源码依据](COMPARISON.md)
 
 ## 批量清理还原前的自动备份
 
@@ -137,7 +147,7 @@ Source\BuildAndTest.cmd
 
 脚本编译 Windows Forms 程序并运行回归测试，输出位于 `Source\bin\Release\WukongSingle.exe`。也可查看 [C# 工程](Source/WuKongSavedBackupRecover.csproj) 和 [测试源码](Source/Tests/Regression.cs)。
 
-在 Linux / Mono 下使用模拟目录和存档，185 项回归测试通过。与 v1.16 对照了 3,408 条记录，六种排序结果逐行一致。另用 v1.16 创建的 21 份单档备份和 1 份十档备份验证了还原与覆盖前自动备份。尚未在原生 Windows 文件夹选择窗口、真实 Steam 客户端、游戏和云同步环境中实测。详见[验证记录](docs/Verification.txt)。
+在 Linux / Mono 模拟环境中通过 201 项回归测试。用两个含有相同账号的目录测试备份和还原，游戏目录的目标档位按预期恢复，另一份目录的文件清单和内容保持不变。另用替代控件完成 15 项路径与设置检查。尚未在原生 Windows 桌面、真实游戏平台、游戏及云同步环境中实测。详见[验证记录](docs/Verification.txt)。
 
 ## 来源与许可
 
