@@ -1,11 +1,29 @@
-﻿单档增强版 1.17　源码与验证记录
-2026-12-29
+﻿单档增强版 1.18　源码与验证记录
+2026-12-30
 增强版修改者  老戴  ·  fzdaihb@163.com
 
 原项目  https://github.com/ZJHCOFI/wukong-saved/tree/v1.2/WuKong_Saved_Backup_Recover
 原版恢复逻辑  https://github.com/ZJHCOFI/wukong-saved/blob/v1.2/WuKong_Saved_Backup_Recover/Saved_Recover.cs#L108-L125
 原文件 Saved_Recover.cs 的 Git blob 为 966e232edf96dc0c08c2fb67996b0c516915a483。
 原项目采用 BSD 3-Clause 许可，保留作者声明和许可全文，见 LICENSE.txt、Source/LICENSE 及程序“关于本工具”窗口。
+
+1.18 版调整　修复同名备份目录被当作游戏存档的问题
+
+复现与原因
+在临时目录中创建两套相同账号的 BlackMythWukong\b1\Saved。工具靠近备份副本，模拟的真实安装有游戏程序和 Steam 安装清单。用 V1.17 发布程序的查找方法测试，首次查找返回副本，传入副本的旧路径也返回副本。V1.17 主窗口还会直接载入仍然存在的旧配置路径。实机究竟触发了哪一条，需要结合该机的配置和目录判断。
+
+原行为、改动和理由
+• 旧版先取旧路径或附近有账号的第一个目录。新版 GamePaths.cs 先收集并去重登记目录，核对 Steam 的 2358720 安装清单、Windows 安装登记或 Epic 启动器记录，再检验游戏程序。账号和存档时间不能证明游戏安装位置。
+• 游戏程序位置检查 b1.exe 或 b1\Binaries\Win64\b1-Win64-Shipping.exe。这里只检查文件是否存在，不执行文件，也不验证签名。程序文件路径可参考 https://steamdb.info/patchnotes/21393610/
+• 只有一处已登记安装通过程序文件检查时，才会自动选用其下的 Saved。完整复制的未登记游戏可能与原件相同，因此仅给出候选，需要用户确认。多个同等有效的位置不再按扫描顺序挑选。只有 Saved 的目录不作为自动候选。手动选择自定义目录的能力保留。
+• Main.cs 分开处理旧路径线索与明确手选。只有通过文件夹对话框确认才写入与路径绑定的 ConfirmedFolder。旧版在切换账号、排序时自动保存的 Path 不能充当手选记录。旧 XML 和原版 SBR.xml 仍可读取，保留适用的排序与账号偏好。
+• 相同账号可能同时出现在两份存档中。切换路径不沿用旧目录的账号勾选。仅一个账号时沿用原有自动勾选规则。先前手选的登记目录仍需处于平台记录中，避免迁移后旧盘完整副本继续生效。进入操作窗口前若路径变化，取消当次操作。
+• 更新主界面版本、路径提示、帮助、程序集版本及回归用例。备份、还原、批量处理、搜索、六种排序与手动排序存储、快捷键、存档格式及原作者授权文本均未改动。
+
+升级注意
+本修正只影响以后选择的目标，不会把任何旧副本搬回游戏目录。测试没有改动用户计算机。若新旧两边都保存过游戏进度，请分别保留两份，先核对再处理。
+
+历次版本记录（以下为历史说明，当前操作以 V1.18 使用说明为准）
 
 1.17 版调整
 
@@ -16,8 +34,6 @@
 • 参考信息可在 Steam 商店及 SteamDB 的游戏存档配置中核对。
   https://store.steampowered.com/app/2358720/Black_Myth_Wukong/
   https://steamdb.info/app/2358720/ufs/
-
-以下为历史版本记录，当前操作请参阅 V1.17 使用说明。
 
 1.16 版调整
 
@@ -160,38 +176,42 @@
 若需自行编译，在有 .NET Framework 4.x C# 编译器的 Windows 命令提示符中进入 Source，
 保持压缩包的目录结构，运行 BuildAndTest.cmd。脚本从上一级目录读取 SearchNames.tsv 进行词表测试。输出位于 bin\Release。也可使用安装了相应目标框架的 MSBuild 打开 csproj。
 测试程序使用临时目录，新建模拟账号和文件，结束后只清理自己创建的临时测试目录。
-打包的 EXE 是 Linux 上交叉编译的 AnyCPU WinForms 应用，构建设置为 C# 5、优化、警告视为错误。
-构建工具为 Mono C# compiler 6.13.0.0。编译参考程序集使用 mono/reference-assemblies 的 v4.0。
-工具来源仅用于构建、验证，运行时不需要安装 Mono。
-https://github.com/mono/reference-assemblies/tree/02349172cfa5732cdf2c6c5aa5d1dd2315213b70/v4.0
-https://github.com/wine-mono/monolite-binaries
-https://github.com/flibitijibibo/MonoKickstart/tree/02b1b80e61c1be2341133cb7e17806728dc55ddd/precompiled
+本次使用 Debian 的 Mono C# compiler 6.12.0.199，按 .NET Framework 4.0 API 引用程序集交叉编译，C# 5，AnyCPU，优化，警告视为错误。运行 Windows 版不需要安装 Mono。程序未签名。
+根目录 SHA256.txt 对应压缩包内的 WukongSingle.exe。外部单文件版 WukongSingle-1.18.exe 的内容与之相同。
 
-V1.17 验证结果
+V1.18 验证结果
 
-• 185 项回归测试均通过。新增 15 项覆盖找不到目录、同名文件、空 Saved、首次保存后识别账号、多个安装目录、路径失效及迁移、中文与空格路径、Steam 新旧游戏库配置、安装清单和自定义目录。
-• 在隔离目录内运行已编译程序的默认路径方法，按次序模拟未安装、存在空目录、首次存档和目录删除。另用替代控件执行窗口路径处理代码，核对预选值、取消、同目录账号保留、设置重读及路径失效处理。
-• 对照 V1.16 与 V1.17 的 3,408 条模拟记录，六种排序逐行一致。另用三个独立进程检查手动排序保存、重新读取、按别名搜索还原及重置。
-• 核对 687 个搜索词、54 个精魄招式、142 个清单节点及 18 份内嵌资源。10,000 条模拟记录上的 540 次筛选检查，以及 101 组共 19,900 行的混合排序检查均通过。
-• V1.16 生成 21 份单档和 1 份十档整组模拟备份，V1.17 验证单档及整组还原、14 份还原前副本、其他账号、额外档位和设置。
+• 201 项回归测试全部通过。其中新增 16 项路径相关回归，旧路径用例按新的识别依据补充了模拟程序文件。用两套相同账号的存档做备份和还原，核对另一份目录的相对路径和全部文件内容均未变化。
+• 用隔离的 Mono 注册表和模拟 Steam 安装记录，另作 15 项路径及设置联动检查。使用替代控件运行主窗口的配置和选择路径代码，核对取消、选错提醒、手选记忆、排序保留、安装迁移和失效保护。
+• 原词表、54 个精魄招式、所有排序及内嵌资源回归通过。附 10,000 条模拟记录的 540 次筛选检查，及 101 组共 19,900 行的混合排序检查。
+• 限制：以上为 Linux/Mono 上的模拟测试。未在真实 Windows 桌面、原生文件夹选择窗口、真实 Steam/Epic 客户端、游戏与云同步环境中实测。
 
-程序在 Linux 上通过 Mono 编译及测试，使用模拟安装目录、模拟存档和测试控件。未在真实 Windows 注册表、Steam 客户端、原生文件夹选择窗口或真实游戏环境中实测。若安装在未登记的自定义位置，仍可手动选择。
-
-程序集及测试输出
-
+相同双目录场景对照（backup 表示备份副本，game 表示游戏安装目录）
 WukongSingle, Version=1.17.0.0, Culture=neutral, PublicKeyToken=null
-Runtime v4.0.30319 / MSIL / Entry WuKong_Saved_Backup_Recover.Program
-System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
-System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
-System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a
-mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
-System.Xml, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
-System.Xml.Linq, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
-System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
-PASS Verified all 18 embedded resources byte for byte, including original BSD license
-PASS About, version, author, modifier, title screen, shortcuts, current slot, order and license
-PASS 142 PDF labels, 54 spirit numbers and 284 reverse-interleaved titles in slots 2 and 10
+first launch -> backup
+legacy config -> backup
+WukongSingle, Version=1.18.0.0, Culture=neutral, PublicKeyToken=null
+first launch -> game
+legacy config -> game
 
+路径与设置联动检查
+PASS registered Steam client and mock app manifest
+PASS legacy path corrected, no account carried over, ordering retained
+PASS correct picker initial path, cancel leaves XML untouched
+PASS declining a duplicate-folder warning retains the real game and settings
+PASS account and sort saves never mark an automatic folder as confirmed
+PASS manual selection, same account and order read back
+PASS manually confirmed registered folder still wins after a second install
+PASS both controls blocked and initial path blank under ambiguous platform installs
+PASS selected one of two registered installs and reopened
+PASS a move leaving a complete copy cancels the first operation and retargets
+PASS stale manual marker not carried across installation change
+PASS legacy evidence survives picker refresh with two complete portable copies
+PASS unregistered candidate disabled until confirmation
+PASS portable game becomes usable after explicit confirmation and reopen
+PASS program removal leaves only untrusted saves, operations blocked
+
+程序集回归与专项测试输出
 PASS backup picker marks slot 10 and sorts by descending save time
 PASS reopening the backup picker tracks a newer low-numbered slot in this account only
 PASS backup picker compares sub-second timestamps before formatting them
@@ -221,6 +241,22 @@ PASS renaming into and out of a spirit gap retains the original backup time and 
 PASS other sort modes retain their direction for repeated identical boss titles
 PASS route keeps multi-slot groups distinct even when their summaries match
 PASS renaming and filtering in route order preserve the chosen restore target
+PASS the registered game wins over a nearby backup and old cached folder with an identical account
+PASS a copy without a program is never enabled even with both SaveGames and backup folders
+PASS a complete copy beside the tool is weaker than the Steam client's app manifest
+PASS an empty real Saved outranks a recent backup with accounts
+PASS a registered game without Saved never falls back to a populated copy or creates Saved
+PASS two registered installs stay unresolved in either order even with a cached path
+PASS confirming one of two platform installs retains the registration requirement
+PASS registry and Steam references to the same install collapse to one
+PASS a lone unregistered full copy is only a suggestion, including old automatic paths
+PASS two portable installs are never distinguished by time, accounts or tool location
+PASS a lone shipping executable is valid evidence at an installation root
+PASS a mismatched app ID cannot promote the wrong directory to registered
+PASS a confirmed portable install survives a restart and expires when the game is removed
+PASS a missing, mismatched or unknown marker never counts as confirmation
+PASS choosing a custom root is remembered only while the same folder exists
+PASS backup and restore use only the verified game, leaving the duplicate tree byte-for-byte intact
 PASS path finder keeps the field blank when no game Saved folder exists and creates nothing
 PASS a file named Saved is not a directory
 PASS an existing empty Saved folder is preselected even before a first save
@@ -228,7 +264,7 @@ PASS preferred standard location is normalized and retained over a second instal
 PASS opening the picker again redetects moved and removed installations
 PASS a portable tool can find a game next to it or above its own subfolder
 PASS Steam default library resolves to Saved and not to SaveGames or an account
-PASS modern Steam libraries prefer the populated game folder over a leftover empty copy
+PASS modern Steam libraries prefer a game with its executable over an empty leftover
 PASS legacy numbered Steam library entries work without an app manifest
 PASS the game's Steam manifest resolves a customized install directory
 PASS path selection accepts empty Saved without creating an account and refreshes after first save
@@ -377,33 +413,12 @@ PASS search combines source filtering with all six sort modes
 PASS equal matching names from separate sources stay selectable by full path
 PASS renaming refreshes search results without changing live saves
 PASS search then restore only the requested slot in a matching multi-slot backup
-185 passed, 0 failed
-
-PASS 调用实际默认路径入口，依次验证空白、存在空 Saved 文件夹、首次存档后识别账号、Saved 删除后重新留空。
-
-PASS 使用替代控件运行主窗体路径方法。验证弹窗初始值、目录缺失、空目录、首次保存、同一路径多账号保留、取消、重启读取及失效路径下的排序偏好。
-
-PASS 进程一建立 5 份模拟单档，置顶末项，外号筛选后移动，再重命名。
-
-PASS 进程二读回全部手动顺序，用精魄技能筛选后还原已移动的幽魂乙。新增自动备份保留原顺序，随后重置。
-
-PASS 进程三确认重置生效，列表与 BOSS 和精魄路线一致。
+201 passed, 0 failed
 
 Checked 687 distinct terms, 807 forward links, 806 reverse links, 54 skill-to-spirit links.
 PASS alias table, reverse search, ambiguous names, filters and all six orders.
 
-Checked 540 distinct terms, 619 forward links, 619 reverse links, 54 skill-to-spirit links.
-PASS alias table, reverse search, ambiguous names, filters and all six orders.
-
-PASS V1.16 生成 21 份单档（含同名异进度）与 1 份十档整组备份。
-
-PASS V1.17 通过蓝大头、禅击、铁头功匹配 V1.16 的幽魂备份，猴哥匹配十个档位，火刀狼匹配广智单档和整组。
-PASS V1.17 识别当前第10档，1 至 10 档自然顺序、同档进度、精魄搜索、同名顺序及五个未匹配项在开头和中途的插入位置、整组末置均正确。
-PASS V1.17 两次广智之间的“中间练习”、两份同名幽魂精魄及其间的“谷中探索”、十档整组还原、14 份自动备份内容、额外档位、其他账号与设置检查通过。
-
 PASS 540 ordered filter checks on 10000 simulated backup titles, with aliases, incremental input, no matches, clearing, merged manual category, original filters and six orders (in memory, no GUI).
-Timing 1212 ms total filter only
+Timing 1019 ms total filter only
 
 PASS 101 mixed route catalogs, 19900 rows, eight slot combinations, three sources, reversed inputs and filtered subsets; largest catalog 10000 rows.
-
-PASS V1.16 / V1.17 对照 3,408 条模拟记录。142 个节点 × 3 种档位组合，六种排序逐行一致。无手动记录时，第六种排序与 BOSS 路线相同。
