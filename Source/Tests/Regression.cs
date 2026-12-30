@@ -511,12 +511,152 @@ namespace WuKong_Saved_Backup_Recover
             });
         }
 
+        static void MockProgram(string saved)
+        {
+            Put(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(saved)), "b1.exe"), "mock program");
+        }
+
+        static string MockInstall(string parent, bool program, bool account)
+        {
+            string game = Path.Combine(root, parent, "BlackMythWukong");
+            string folder = Path.Combine(game, "b1", "Saved");
+            Directory.CreateDirectory(folder);
+            if (program) MockProgram(folder);
+            if (account) Put(Path.Combine(folder, "SaveGames", A, One), parent);
+            return game;
+        }
+
+        static string SavedAt(string game) { return Path.Combine(game, "b1", "Saved"); }
+
+        static void TestInstallEvidence()
+        {
+            Run("the registered game wins over a nearby backup and old cached folder with an identical account", delegate {
+                string backup = MockInstall("备份", false, true), game = MockInstall("本地游戏", true, true);
+                string before = TreeSnapshot(root, null);
+                foreach (string old in new[] { "", SavedAt(backup), backup })
+                {
+                    var result = GamePaths.Detect(old, backup, new[] { game }, null, new[] { backup });
+                    Check(result.Kind == GamePaths.Source.Registered && result.Folder == SavedAt(game), "backup won");
+                    Check(result.Usable && result.Binding == "", "automatic selection became manual");
+                }
+                Check(before == TreeSnapshot(root, null), "discovery wrote files");
+            });
+            Run("a copy without a program is never enabled even with both SaveGames and backup folders", delegate {
+                string backup = MockInstall("副本", false, true);
+                Directory.CreateDirectory(Path.Combine(SavedAt(backup), "SBR_SingleSlot", "Manual"));
+                var result = GamePaths.Detect(SavedAt(backup), backup, new[]{backup}, null, new[]{backup});
+                Check(!result.Usable && result.Folder == "", "directory structure was mistaken for a game");
+            });
+            Run("a complete copy beside the tool is weaker than the Steam client's app manifest", delegate {
+                string copy = MockInstall("完整备份", true, true);
+                string steam = Path.Combine(root, "Steam"), apps = Path.Combine(steam, "steamapps");
+                string game = MockInstall(Path.Combine(apps, "common"), true, true);
+                Put(Path.Combine(apps,"appmanifest_2358720.acf"),"\"appid\" \"2358720\" \"installdir\" \"BlackMythWukong\"");
+                var result = GamePaths.Detect(SavedAt(copy), copy, null, new[] {steam}, new[] {copy});
+                Check(result.Usable && result.Folder == SavedAt(game), "complete copy won");
+            });
+            Run("an empty real Saved outranks a recent backup with accounts", delegate {
+                string copy = MockInstall("备份", false, true), game = MockInstall("游戏", true, false);
+                var result = GamePaths.Detect(SavedAt(copy), copy, new[]{game}, null, null);
+                Check(result.Folder == SavedAt(game) && GamePaths.Accounts(result.Folder).Length == 0, "wrong folder");
+            });
+            Run("a registered game without Saved never falls back to a populated copy or creates Saved", delegate {
+                string copy = MockInstall("备份", true, true), game = MockInstall("游戏", true, false);
+                Directory.Delete(SavedAt(game));
+                var result = GamePaths.Detect(SavedAt(copy), copy, new[]{game}, null, new[]{copy});
+                Check(result.Folder == "" && !result.Usable && !Directory.Exists(SavedAt(game)), "fallback or creation");
+            });
+            Run("two registered installs stay unresolved in either order even with a cached path", delegate {
+                string g = MockInstall("游戏1", true, true), h = MockInstall("游戏2", true, false);
+                foreach (var roots in new[] {new[] {g,h}, new[] {h,g}})
+                {
+                    var result = GamePaths.Detect(SavedAt(g), g, roots, null, new[]{g});
+                    Check(result.Kind == GamePaths.Source.Ambiguous && result.Folder == "" && !result.Usable, "guessed");
+                }
+            });
+            Run("confirming one of two platform installs retains the registration requirement", delegate {
+                string g = MockInstall("游戏1", true, true), h = MockInstall("游戏2", true, true);
+                var result = GamePaths.Detect("", "", new[]{g,h}, null, null);
+                var chosen = GamePaths.Confirm(h, result);
+                Check(chosen.Binding == "installed" && chosen.Folder == SavedAt(h), "lost registration");
+                string copy = MockInstall("副本", true, true);
+                Check(GamePaths.Confirm(copy, result).Binding == "game", "arbitrary path promoted");
+            });
+            Run("registry and Steam references to the same install collapse to one", delegate {
+                string steam = Path.Combine(root, "Steam"), apps = Path.Combine(steam, "steamapps");
+                string game = MockInstall(Path.Combine(apps, "common"), true, true);
+                Put(Path.Combine(apps,"appmanifest_2358720.acf"),"\"installdir\" \"BlackMythWukong\"");
+                var result = GamePaths.Detect("", game, new[]{game, game + Path.DirectorySeparatorChar}, new[]{steam}, null);
+                Check(result.Folder == SavedAt(game) && result.Usable, "false ambiguity");
+            });
+            Run("a lone unregistered full copy is only a suggestion, including old automatic paths", delegate {
+                string copy = MockInstall("完整副本", true, true);
+                var result = GamePaths.Detect(SavedAt(copy), copy, null, null, null);
+                Check(result.Kind == GamePaths.Source.Suggestion && result.Folder == SavedAt(copy) && !result.Usable,
+                    "no confirmation required");
+            });
+            Run("two portable installs are never distinguished by time, accounts or tool location", delegate {
+                string a = MockInstall("一", true, true), b = MockInstall("二", true, true);
+                var result = GamePaths.Detect(SavedAt(a), a, null, null, new[] {b,a});
+                Check(result.Kind == GamePaths.Source.Ambiguous && !result.Usable && result.Folder == "", "chose one");
+            });
+            Run("a lone shipping executable is valid evidence at an installation root", delegate {
+                string game = MockInstall("游戏", false, true);
+                Put(Path.Combine(game, "b1", "Binaries", "Win64", "b1-Win64-Shipping.exe"), "program");
+                var result = GamePaths.Detect("", "", new[]{game}, null, null);
+                Check(result.Usable && result.Folder == SavedAt(game), "shipping path");
+            });
+            Run("a mismatched app ID cannot promote the wrong directory to registered", delegate {
+                string steam = Path.Combine(root, "Steam"), apps = Path.Combine(steam, "steamapps");
+                MockInstall(Path.Combine(apps, "common"), true, true);
+                Put(Path.Combine(apps,"appmanifest_2358720.acf"),"\"appid\" \"1234\" \"installdir\" \"BlackMythWukong\"");
+                Check(!GamePaths.Detect("", "", null, new[]{steam}, null).Usable, "invalid manifest accepted");
+            });
+            Run("a confirmed portable install survives a restart and expires when the game is removed", delegate {
+                string game = MockInstall("便携", true, true), folder = SavedAt(game);
+                var chosen = GamePaths.Confirm(game, null);
+                Check(chosen.Usable && chosen.Folder == folder && chosen.Binding == "game", "manual confirmation");
+                Check(GamePaths.Recall(folder, folder, chosen.Binding).Folder == folder, "not remembered");
+                File.Delete(Path.Combine(game, "b1.exe"));
+                Check(GamePaths.Recall(folder, folder, chosen.Binding) == null, "stale copy still trusted");
+            });
+            Run("a missing, mismatched or unknown marker never counts as confirmation", delegate {
+                string g = SavedAt(MockInstall("游戏", true, true)), copy = SavedAt(MockInstall("备份", false, true));
+                Check(GamePaths.Recall(copy, null, null) == null, "legacy path was trusted");
+                Check(GamePaths.Recall(copy, g, "custom") == null, "marker followed another path");
+                Check(GamePaths.Recall(g, g, "other") == null, "unknown marker accepted");
+                Check(GamePaths.Recall(copy, copy, "game") == null, "missing program accepted");
+                Reject(delegate { GamePaths.Confirm(Path.Combine(g,"not_found"), null); });
+            });
+            Run("choosing a custom root is remembered only while the same folder exists", delegate {
+                string path = Path.Combine(root, "custom");
+                Directory.CreateDirectory(Path.Combine(path, "SaveGames"));
+                var manual = GamePaths.Confirm(path, null);
+                Check(manual.Binding == "custom" && GamePaths.Recall(path, path, manual.Binding).Usable, "custom rejected");
+                Directory.Delete(path,true);
+                Check(GamePaths.Recall(path, path, manual.Binding) == null, "deleted path remembered");
+            });
+            Run("backup and restore use only the verified game, leaving the duplicate tree byte-for-byte intact", delegate {
+                string copy = MockInstall("备份", false, true), game = MockInstall("游戏", true, true);
+                string before = TreeSnapshot(copy, null);
+                var result = GamePaths.Detect(SavedAt(copy), copy, new[]{game}, null, null);
+                var active = new SlotStore(result.Folder, A);
+                var saved = active.Backup(active.Live().Single(), "练习");
+                string file = Path.Combine(SavedAt(game), "SaveGames", A, One);
+                Put(file, "after");
+                active.Restore(saved, active.Slots(saved).Single());
+                Check(File.ReadAllText(file) == "游戏" && TreeSnapshot(copy, null) == before, "wrong target");
+            });
+        }
+
         static int Main()
         {
             TestBackupSlotChoices();
             TestRouteOrder();
+            TestInstallEvidence();
             Run("path finder keeps the field blank when no game Saved folder exists and creates nothing", delegate {
                 string game = Path.Combine(root, "Games", "BlackMythWukong");
+                Put(Path.Combine(game, "b1.exe"), "program");
                 Directory.CreateDirectory(Path.Combine(game, "b1"));
                 string before = TreeSnapshot(root, null);
                 Check(GamePaths.Find("", game, new[] { game }, new string[0]) == String.Empty,
@@ -533,6 +673,7 @@ namespace WuKong_Saved_Backup_Recover
             Run("an existing empty Saved folder is preselected even before a first save", delegate {
                 string game = Path.Combine(root, "测试 游戏", "BlackMythWukong");
                 string savedPath = Path.Combine(game, "b1", "Saved");
+                MockProgram(savedPath);
                 Directory.CreateDirectory(savedPath);
                 Check(GamePaths.Find("", "", new[] { game }, new string[0]) == savedPath,
                     "SaveGames and accounts are not prerequisites for preselection");
@@ -546,7 +687,8 @@ namespace WuKong_Saved_Backup_Recover
                 Put(Path.Combine(saves, A, One), "chosen");
                 Put(Path.Combine(other, "b1", "Saved", "SaveGames", B, Two), "other");
                 foreach (string path in new[] { game, b1, savedPath, saves })
-                    Check(GamePaths.Find(path, other, new[] { other }, new string[0]) == savedPath,
+                    Check(GamePaths.Confirm(path, null).Folder == savedPath &&
+                        GamePaths.Recall(savedPath, savedPath, "custom").Folder == savedPath,
                         "lost existing preference " + path);
             });
             Run("opening the picker again redetects moved and removed installations", delegate {
@@ -554,6 +696,7 @@ namespace WuKong_Saved_Backup_Recover
                 string old = Path.Combine(game, "b1", "Saved");
                 string next = Path.Combine(root, "B", "BlackMythWukong");
                 string moved = Path.Combine(next, "b1", "Saved");
+                MockProgram(old);
                 Directory.CreateDirectory(old);
                 Directory.CreateDirectory(Path.GetDirectoryName(next));
                 string[] installs = { game, next };
@@ -569,6 +712,7 @@ namespace WuKong_Saved_Backup_Recover
                 string game = Path.Combine(parent, "BlackMythWukong");
                 string savedPath = Path.Combine(game, "b1", "Saved");
                 string nested = Path.Combine(game, "tools", "存档工具", "bin");
+                MockProgram(savedPath);
                 Directory.CreateDirectory(savedPath);
                 Directory.CreateDirectory(nested);
                 foreach (string tool in new[] { parent, game, nested })
@@ -578,14 +722,16 @@ namespace WuKong_Saved_Backup_Recover
             Run("Steam default library resolves to Saved and not to SaveGames or an account", delegate {
                 string steam = Path.Combine(root, "Steam");
                 string savedPath = Path.Combine(steam, "steamapps", "common", "BlackMythWukong", "b1", "Saved");
+                MockProgram(savedPath);
                 Put(Path.Combine(savedPath, "SaveGames", A, Two), "current");
                 Check(GamePaths.Find("", "", new string[0], new[] { steam }) == savedPath, "wrong Steam level");
             });
-            Run("modern Steam libraries prefer the populated game folder over a leftover empty copy", delegate {
+            Run("modern Steam libraries prefer a game with its executable over an empty leftover", delegate {
                 string steam = Path.Combine(root, "Steam"), lib = Path.Combine(root, "自定义 库");
                 string stale = Path.Combine(steam, "steamapps", "common", "BlackMythWukong", "b1", "Saved");
                 string savedPath = Path.Combine(lib, "steamapps", "common", "BlackMythWukong", "b1", "Saved");
                 Directory.CreateDirectory(stale);
+                MockProgram(savedPath);
                 Put(Path.Combine(savedPath, "SaveGames", B, One), "active");
                 Put(Path.Combine(steam, "steamapps", "libraryfolders.vdf"),
                     "\"libraryfolders\"\r\n{\r\n\t\"0\"\r\n\t{\r\n\t\t\"path\"\t\"" +
@@ -598,6 +744,7 @@ namespace WuKong_Saved_Backup_Recover
             Run("legacy numbered Steam library entries work without an app manifest", delegate {
                 string steam = Path.Combine(root, "Steam"), lib = Path.Combine(root, "Other Library");
                 string savedPath = Path.Combine(lib, "steamapps", "common", "BlackMythWukong", "b1", "Saved");
+                MockProgram(savedPath);
                 Directory.CreateDirectory(savedPath);
                 Put(Path.Combine(steam, "steamapps", "libraryfolders.vdf"),
                     "\"LibraryFolders\"\n{\n\t\"1\"\t\t\"" + lib.Replace("\\", "\\\\") + "\"\n}");
@@ -607,6 +754,7 @@ namespace WuKong_Saved_Backup_Recover
                 string steam = Path.Combine(root, "Steam");
                 string apps = Path.Combine(steam, "steamapps");
                 string savedPath = Path.Combine(apps, "common", "Wukong Custom", "b1", "Saved");
+                MockProgram(savedPath);
                 Put(Path.Combine(savedPath, "SaveGames", A, Two), "game");
                 Put(Path.Combine(apps, "appmanifest_2358720.acf"),
                     "\"AppState\"\n{\n\t\"appid\"\t\"2358720\"\n\t\"installdir\"\t\"Wukong Custom\"\n}");
@@ -615,8 +763,9 @@ namespace WuKong_Saved_Backup_Recover
             Run("path selection accepts empty Saved without creating an account and refreshes after first save", delegate {
                 string game = Path.Combine(root,"游戏目录","BlackMythWukong");
                 string savedPath=Path.Combine(game,"b1","Saved");
+                MockProgram(savedPath);
                 Directory.CreateDirectory(savedPath);
-                Check(GamePaths.Default(savedPath)==savedPath && GamePaths.Accounts(savedPath).Length==0,"empty folder");
+                Check(GamePaths.Confirm(savedPath,null).Folder==savedPath && GamePaths.Accounts(savedPath).Length==0,"empty folder");
                 string saves=Path.Combine(savedPath,"SaveGames");
                 Check(!Directory.Exists(saves),"wrote SaveGames");
                 Directory.CreateDirectory(saves);
@@ -638,6 +787,7 @@ namespace WuKong_Saved_Backup_Recover
                 Check(GamePaths.ResolveSelection(Path.Combine(path,"SaveGames"))==path,"custom SaveGames");
                 string installed=Path.Combine(root,"alt","BlackMythWukong");
                 string savedPath=Path.Combine(installed,"b1","Saved");
+                MockProgram(savedPath);
                 Directory.CreateDirectory(savedPath);
                 Check(GamePaths.Find(path,null,new[]{installed},null)==savedPath,"wrong initial selection");
             });
@@ -654,6 +804,7 @@ namespace WuKong_Saved_Backup_Recover
             Run("a library in the older config location works with an app list and inline fields", delegate {
                 string steam=Path.Combine(root,"Steam"), lib=Path.Combine(root,"其他 库");
                 string savedPath=Path.Combine(lib,"steamapps","common","BlackMythWukong","b1","Saved");
+                MockProgram(savedPath);
                 Directory.CreateDirectory(savedPath);
                 string jsonPath=lib.Replace("\\","\\\\");
                 Put(Path.Combine(steam,"config","libraryfolders.vdf"),"\"libraryfolders\" { \"1\" { \"path\" \""+jsonPath+"\" \"apps\" { \"2358720\" \"100\" } } }");
@@ -2134,7 +2285,7 @@ namespace WuKong_Saved_Backup_Recover
             Run("embedded resources and the Windows executable entry point", delegate {
                 var exe = typeof(SlotStore).Assembly;
                 Check(exe.EntryPoint != null && exe.EntryPoint.Name == "Main", "entry point");
-                Check(exe.GetName().Version.ToString() == "1.17.0.0", "version");
+                Check(exe.GetName().Version.ToString() == "1.18.0.0", "version");
                 Check(exe.GetReferencedAssemblies().All(x => x.Name == "mscorlib" ||
                     x.Name == "System" || x.Name.StartsWith("System.", StringComparison.Ordinal)),
                     "unexpected third party assembly");

@@ -1,4 +1,4 @@
-﻿// Tests for WukongSingle V1.17. No real or temporary saves are required.
+﻿// Tests for WukongSingle V1.18. No real or temporary saves are required.
 using System;
 using System.Collections.Generic;
 using System.Linq;
