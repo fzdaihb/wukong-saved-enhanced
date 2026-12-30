@@ -59,7 +59,7 @@ namespace WuKong_Saved_Backup_Recover.Properties
             get
             {
                 using (var text = new StreamReader(Resource("LICENSE")))
-                    return "《黑神话：悟空》存档工具 · 单档增强版 1.17\r\n"
+                    return "《黑神话：悟空》存档工具 · 单档增强版 1.18\r\n"
                         + "基于 ZJHCOFI 的开源版本 v1.2 独立修改，非原作者发布。\r\n"
                         + "https://github.com/ZJHCOFI/wukong-saved\r\n"
                         + ModifierCredit + "\r\n\r\n"
@@ -79,8 +79,8 @@ namespace WuKong_Saved_Backup_Recover.Properties
         }
 
         internal const string Paths =
-            @"启动或点击“选择路径”时，工具会查找 BlackMythWukong\b1\Saved。找不到时，路径框留空。" + "\r\n\r\n" +
-            @"如未自动找到，可在 Steam 库右键点击游戏，选择“管理” → “浏览本地文件”，再从本工具选择游戏安装目录或 b1\Saved。" + "\r\n\r\n" +
+            @"优先核对平台安装记录和游戏程序。仅有 Saved 或账号的副本不会自动启用。多处安装无法区分时，请手动指定。" + "\r\n\r\n" +
+            @"如未自动找到，可在 Steam 库右键点击游戏，选择“管理” → “浏览本地文件”，再从本工具选择游戏安装目录或 b1\Saved。请核对盘符，避免选到备份。手动确认后将记住此目录。" + "\r\n\r\n" +
             @"若已显示 Saved 但没有账号，请先在游戏中保存一次，再点“选择路径”确认。" + "\r\n\r\n" +
             @"在主界面勾选一个账号。工具仅识别 SaveGames\账号\ArchiveSaveFile.编号.sav。" + "\r\n\r\n" +
             @"SBR_SaveGamesBackup  手动备份，可改名、还原或移除" + "\r\n" +
